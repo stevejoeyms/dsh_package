@@ -1,0 +1,14 @@
+{
+  "packageVersion": "1.0.0",
+  "dshVersion": "0.2.2-rc.5",
+  "platform": "win32-x64",
+  "builtAt": "2026-12-09",
+  "releaseAsset": "DSH-Portable-1.0.0-win-x64.zip",
+  "releaseSha256": "1120A940848A5EC16D123F0C6D4C2831B2C04172545141260732A790B8FB48CA",
+  "plugins": {
+    "dsh-meeting-workspace": "0.2.8",
+    "@local/data-expert": "0.1.1",
+    "@local/aimem-memory": "0.1.20",
+    "@local/playwrightme-connection": "0.1.6"
+  }
+}

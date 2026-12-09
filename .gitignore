@@ -1,0 +1,6 @@
+*.zip
+*.tgz
+payload/
+.tmp/
+node_modules/
+setup.log
