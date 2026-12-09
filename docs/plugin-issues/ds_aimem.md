@@ -197,3 +197,14 @@ README 说“插件是 Windows 试点，本仓库提供源码，不是可直接�
 - [ ] 增加 engines.dsh
 - [ ] 修正 README 的安装物说明
 - [ ] CI：pack → 干净 profile 安装 → import/MCP tools 冒烟
+
+## 1.0.2 冒烟补充（2026-12-09）
+
+在隔离 profile 安装 0.1.22 后：
+
+- MCP `tools/list` 返回 10 个工具（remember/recall/graph/email/status 等）。
+- 记住偏好后 `prompt-preferences.json` 写入 language/verbosity；记住事实后 `memory_embedding` 写入 1 行 512 维向量。
+- `recall` 命中 `match: semantic`（score 约 0.77）；sync 后图谱 3 节点/2 边。sync 前图谱为空，属派生索引尚未投影，不是失败。
+- 未授权 Outlook 时 `email_search`/`email_read` 返回 `disabled`，不连接邮箱。
+- docx/xlsx 预览分别返回 `paragraph:1` 和 `sheet:Sheet!A1`；`sync_now()` 返回 `embedding.status=ok`、`vector_index_ready=true`。
+- 未发现新增阻断问题；BGE 资产和许可已由分发包 1.0.2 补齐。

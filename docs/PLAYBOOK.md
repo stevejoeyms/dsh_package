@@ -172,3 +172,13 @@ dsh plugin --profile test add <tgz> --offline --config.store-dir=C:\emptystore
 tar.exe -a -cf DSH-Portable-1.0.2-win-x64.zip DSH-Portable
 Get-FileHash .\DSH-Portable-1.0.2-win-x64.zip -Algorithm SHA256
 ~~~
+
+## 11. 1.0.2 冒烟经验（2026-12-09）
+
+- **隔离 profile 比反复解压 543 MB ZIP 快**：用已组装 app 的 `dsh.cmd` + 独立 `DSH_HOME`，把 4 个 tgz 逐个 `plugin add --offline`；GUI/真实账号另测。测试目录与发布包分离。
+- **meeting**：用随包 Node 直接跑 `native/recorder-*.test.js`、`teams-monitor.test.js`（22 个用例，无外部依赖）；`host-engine` 的 `readWave` 用 16 kHz/16-bit/单声道 WAV 验证正反例；fake ctx 调 `apply` 可确认 19 条路由，不需要启动 Electron。
+- **data-expert**：小样本 CSV（含 period/region/revenue/quantity/stage 列）可一次覆盖 M01–M08；G1/G2/calc/G3/G4 串起来跑。G3 对“未完整月”给 WARN 是设计内行为，不要误判为失败。`M07` 需要 `right_dataset` 和左右 key/amount 四个列名。
+- **aimem**：直接 `LocalApi` 覆盖 remember/recall/graph/email/sync 比走 UI 快；MCP 用 stdio JSON lines 发 `initialize` + `tools/list` 即可确认 10 个工具。图谱是 sync/投影后的派生索引，sync 前为空不算故障；未授权 Outlook 返回 `disabled` 也是预期。
+- **playwright**：`cli.js --extension --browser <msedge|chrome>` 启动后发 MCP `initialize`/`tools/list`，无 Token 也能拿到 25 个工具；真实的浏览器连接/SSO 仍需扩展和 Token，不能只看 tools/list 就宣称“浏览器可用”。
+- **预期内现象**：meeting ASR `unprepared`（模型未下载）、data-expert G3 的 matched-days WARN、aimem 图谱 sync 前为空、未授权邮件工具 `disabled`、playwright 无扩展 Token。把这些写进报告，避免下一轮重复“排障”。
+- 结论：1.0.2 隔离冒烟未发现新增阻断问题；真实录音、真实模型对话、真实 Edge/Chrome 扩展与 SSO 仍需目标环境验收。

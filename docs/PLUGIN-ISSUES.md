@@ -11,6 +11,8 @@
 | ds_aimem | P0 | npm 包缺 3 个文件导致插件无法激活；mcp 2.x 不兼容；BGE 资产缺失 | 补文件、生成 client.document-panel.js、固定 mcp<2、1.0.2 起随包 BGE | [ds_aimem](plugin-issues/ds_aimem.md) |
 | ds_playwright | P1 | 插件不携带运行时；playwrightme.json 绝对路径；UNLICENSED | 随包 Node+Playwright MCP；setup 写 descriptor | [ds_playwright](plugin-issues/ds_playwright.md) |
 
+> **1.0.2 隔离冒烟（2026-12-09）**：4 个 tgz 在独立 profile 安装成功；meeting 22 个 native 测试、data-expert 8/8 算子、aimem 10 个 MCP 工具、playwright 25 个浏览器工具。未发现新增阻断问题；已知 WARN/降级见各插件页与 [TEST-REPORT](../TEST-REPORT.md)。
+
 ## 跨插件共性问题
 
 1. **缺少 engines.dsh**：除 meeting-workspace 外，其余三个包没有声明 DSH 兼容范围。建议统一为：

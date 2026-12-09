@@ -121,3 +121,13 @@ package.json 写的是：
 - [ ] 补 LICENSE 或明确内部使用
 - [ ] 增加 engines.dsh
 - [ ] CI：启动插件 → MCP server 注册 → 工具列表冒烟
+
+## 1.0.2 冒烟补充（2026-12-09）
+
+在隔离 profile 安装 0.1.6 后：
+
+- `readRuntime` 能解析 setup 写入的 `playwrightme.json`。
+- Edge/Chrome 两种浏览器分别生成正确的 `--extension --browser` 参数和各自的 credential 引用。
+- 实际启动 `cli.js` 后 MCP `initialize`/`tools/list` 返回 25 个 `browser_*` 工具；`--help` 正常。
+- 没有真实扩展 Token，因此未做浏览器连接、页面操作和内网 SSO；Token/扩展预检问题仍在。
+- 未发现新增阻断问题。

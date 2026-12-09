@@ -128,3 +128,13 @@ meeting-* 六个技能位于仓库 .dsh/skills/，不在 plugins/meeting-workspa
 - [ ] 补 LICENSE
 - [ ] README 增加录音前置条件与排错
 - [ ] CI 增加 pack → install → 启动冒烟
+
+## 1.0.2 冒烟补充（2026-12-09）
+
+在隔离 profile 安装 0.2.8 后：
+
+- 4 个 native 测试文件共 22 个用例全过：`recorder-health` 3、`recorder-protocol` 6、`recorder-recovery` 5、`teams-monitor` 8。
+- `readWave` 接受 1 秒 16 kHz/16-bit/单声道 WAV（32,000 字节 PCM），拒绝 8 kHz 和非 WAV 输入。
+- 用 fake ctx 调 `apply`，注册 19 条 `/api/meeting-workspace/*` 路由（含 status/prepare/record/import/media）。
+- 本机 ASR 状态为 `unprepared`（模型未下载）；没有做真实录音、设备热切换和长会测试。
+- 未发现新增阻断问题；上述问题 1–5 仍是上游待办。

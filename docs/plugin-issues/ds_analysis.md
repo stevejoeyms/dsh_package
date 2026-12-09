@@ -187,3 +187,13 @@ vendor 中打包：PyYAML 6.0.4、chardet 7.7.0、docxtpl 0.20.2、Jinja2 3.1.6�
 - [ ] 发布脚本：vendor + engine + skills 打进 tgz
 - [ ] 增加 engines.dsh、README、LICENSE
 - [ ] CI：pack → 干净 profile 安装 → 插件页无异常 → list-ops 冒烟
+
+## 1.0.2 冒烟补充（2026-12-09）
+
+在隔离 profile 安装 0.1.2 后，用 CSV/XLSX 小样本跑完整链路：
+
+- `list-ops` 返回 8 个算子；`M01`–`M08` 全部执行成功，`M07` 控制平衡通过。
+- `G1`/`G2` PASS；`calc` 产出 8 个 evidence id；`G3` 仅因测试数据“12 月不完整”给出 1 条 WARN（无 blocker）；`G4` PASS。
+- `render` 生成 html、md、xlsx、docx 四种交付物。
+- CSV 12 行、XLSX 2 行均可 ingest；`data_expert_exec` 的 `execute`/`output` 注册正常；包内 `win32com.client` 可导入。
+- 未发现新增阻断问题；`pyarrow`/`matplotlib` 仍未打包，真实 Excel COM 仍未回归。
