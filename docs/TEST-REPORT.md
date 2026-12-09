@@ -52,4 +52,25 @@
 - `sync_now()` 返回 `embedding: {status: ok}`、`vector_index_ready: true`；退出后无残留 `llama-server.exe`。
 - `/health` 200、`/v1/embeddings` 返回 512 个浮点数；带中文的模型路径也通过。
 
+## 1.0.2 四插件隔离冒烟
+
+在独立 `DSH_HOME`（`C:\dshpkg\plugin-lab`）中用 `dsh.cmd plugin add --offline` 安装 4 个 tgz，不接入真实账号、会议录音或浏览器扩展。
+
+| 插件 | 覆盖 | 结果 |
+| --- | --- | --- |
+| `dsh-meeting-workspace` 0.2.8 | 全部 JS 语法；4 个 native 测试文件；WAV 编解码；ASR 工厂状态；`apply` 路由注册 | 通过；22 个 native 测试全过；`apply` 注册 19 条路由；ASR 为 `unprepared`（模型需首次使用时下载，符合设计） |
+| `@local/data-expert` 0.1.2 | `list-ops`；CSV/XLSX ingest；G1/G2/calc/G3/G4；8 个算子；4 种 render；JS wrapper；pywin32 | 通过；8/8 算子返回结果；G3 仅因测试数据“12 月不完整”给出 1 条 WARN，无 blocker；G4 PASS；html/md/xlsx/docx 均生成 |
+| `@local/aimem-memory` 0.1.22 | MCP `tools/list`；偏好快照；remember/recall；图谱；Outlook 未授权；sync；docx/xlsx 预览；BGE | 通过；10 个 MCP 工具；偏好快照写入 language/verbosity；`recall` 命中 `semantic`（score 0.77）；sync 后图谱 3 节点/2 边；未授权邮件工具按设计返回 `disabled` |
+| `@local/playwrightme-connection` 0.1.6 | `readRuntime`；Edge/Chrome 两种注册配置；`apply` 注册；实际 MCP `initialize`/`tools/list` | 通过；注册 1 个 `playwright_me` stdio server；25 个浏览器工具；未连接真实扩展（无 Token） |
+
+细节：
+
+- 四个插件共 31 个 `.js/.cjs` 文件 `node --check` 全部通过。
+- meeting：`readWave` 接受 1 秒 16 kHz/16-bit/单声道 WAV（32,000 字节 PCM），拒绝错误采样率与非 WAV；`native/recorder-health`、`recorder-protocol`、`recorder-recovery`、`teams-monitor` 共 22 个测试通过。
+- data-expert：CSV 12 行、XLSX 2 行均可 ingest；`M01/M02/M03/M04/M05/M06/M07/M08` 全部执行；`M07` 控制平衡通过；`data_expert_exec` 的 `execute`/`output` 注册正常；`win32com.client` 从包内 pywin32 导入成功。
+- aimem：`remember` 偏好后生成 `prompt-preferences.json`（language=用英文回答，verbosity=保持简洁）；`remember` 事实后向量化 1 行；`memory_graph` 在 sync 后返回 3 节点/2 边；`email_search`/`email_read` 未授权时返回 `outlook_access_disabled`；docx/xlsx 预览分别返回 `paragraph:1` 与 `sheet:Sheet!A1`。
+- playwright：`serverConfig` 对 Edge/Chrome 生成正确的 `--extension --browser` 参数和各自的 credential 引用；实际 `cli.js --help` 正常；MCP 返回 25 个 `browser_*` 工具。
+
+未发现 1.0.2 阻断问题；上述 WARN/未授权/未下载均为测试环境或设计内行为。
+
 运行时模块来源见 [RUNTIME-NOTES.md](RUNTIME-NOTES.md)；四个插件的上游缺陷清单见 [PLUGIN-ISSUES.md](PLUGIN-ISSUES.md)。
