@@ -82,7 +82,7 @@ client.document-panel.js
 5. 加入本地 BGE 资产（1.0.2 起）：
 
 ```powershell
-# llama.cpp CPU 构建（b13099，26,644,791 字节）
+# llama.cpp CPU 构建（b13099，25,644,791 字节）
 curl.exe -L --fail -o llama-b13099-bin-win-cpu-x64.zip `
   https://github.com/ggml-org/llama.cpp/releases/download/b13099/llama-b13099-bin-win-cpu-x64.zip
 # SHA256 E660D64F19C5F6A4F777CE311823524A99AC642BD4C34C181C805DDEE9DD7C4E
