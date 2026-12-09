@@ -33,7 +33,11 @@ $script = irm https://raw.githubusercontent.com/stevejoeyms/dsh_package/main/ins
    \`\`\`powershell
    Get-FileHash .\DSH-Portable-1.0.0-win-x64.zip -Algorithm SHA256
    \`\`\`
-3. 全部解压到一个可写目录（可以有空格/中文）。
+3. 全部解压到一个可写目录（可以有空格/中文）。若资源管理器提示路径过长，改用：
+   ```powershell
+   tar -xf .\DSH-Portable-1.0.0-win-x64.zip -C 'D:\DSH-Portable'
+   ```
+   （在线安装器内部已使用 `tar`，不受此影响。）
 4. 双击 \`setup.cmd\`，等它离线装完 4 个插件。
 5. 双击 \`start-dsh.cmd\`（或开始菜单 **DSH Portable**）。
 
