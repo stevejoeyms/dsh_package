@@ -13,8 +13,8 @@ This repository and its release asset redistribute the following components.
 | Package | Upstream | License / note |
 | --- | --- | --- |
 | `dsh-meeting-workspace` 0.2.8 | https://github.com/stevejoeyms/ds_plugin | Source provided by its author |
-| `@local/data-expert` 0.1.1 | https://github.com/stevejoeyms/ds_analysis | Source provided by its author |
-| `@local/aimem-memory` 0.1.20 | https://github.com/stevejoeyms/ds_aimem | MIT |
+| `@local/data-expert` 0.1.2 | https://github.com/stevejoeyms/ds_analysis | Source provided by its author |
+| `@local/aimem-memory` 0.1.21 | https://github.com/stevejoeyms/ds_aimem | MIT |
 | `@local/playwrightme-connection` 0.1.6 | https://github.com/stevejoeyms/ds_playwright | Upstream declares UNLICENSED |
 
 ## Vendored runtimes

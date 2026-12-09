@@ -4,8 +4,8 @@
 
 ## 最终产物
 
-- `DSH-Portable-1.0.0-win-x64.zip`（501,897,598 字节）
-- SHA256：`1120A940848A5EC16D123F0C6D4C2831B2C04172545141260732A790B8FB48CA`
+- `DSH-Portable-1.0.1-win-x64.zip`（515,674,134 字节）
+- SHA256：`294D6081CACFEBA609D07DB3C1B26F0A54A7F2DA31332620589A0002A0555E22`
 
 ## 端到端结果
 
@@ -20,6 +20,9 @@
 | AIMEM | `python -I -S -B plugin_runtime.py` + MCP `initialize`/`tools/list` | 通过；返回 memory/recall/graph/email/status 等工具 |
 | data-expert | 自带 Python `-m ba_da_engine.cli list-ops` | 通过；返回 8 个算子 |
 | Playwright | 内置 `node.exe ...\@playwright\mcp\cli.js --help` | 通过；运行时可用 |
+
+| AIMEM 文档 | 安装后 documents file 预览 docx/xlsx | 通过（1.0.1 起随包 python-docx/openpyxl/lxml/pypdf） |
+| data-expert Python | 安装后 import win32com.client + list-ops | 通过（1.0.1 起随包 pywin32） |
 
 ## 修复记录
 

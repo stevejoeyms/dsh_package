@@ -56,6 +56,7 @@ python -m ba_da_engine.cli <command> ...
 | python-docx | 插件 vendor/（覆盖 Harness 版本） | 1.2.0 |
 | lxml | 插件 vendor/（覆盖 Harness 版本） | 6.2.1 |
 | typing_extensions | 插件 vendor/ | 4.16.0 |
+| pywin32 | 插件 vendor/ | 312 |
 
 验证命令（已执行）：
 
@@ -77,19 +78,20 @@ $env:PYTHONPATH = "$plugin\vendor;$plugin"
 
 ### 没打包的可选 module
 
+1.0.1 起 pywin32 已随包；以下仍未打包，engine 有回退：
+
 | module | 用途 | 当前行为 |
 | --- | --- | --- |
-| pywin32 | Excel COM 重算 | 不打包；回退 LibreOffice / Audit_Values / OpenPyXL |
 | pyarrow | Parquet 中间层 | 不打包；回退 CSV + meta |
 | matplotlib | 原生静态图 | 不打包；回退零依赖离线 SVG |
 
 需要“全量 parity”时，用 Harness Python 执行：
 
 ~~~powershell
-& $py -m pip install --target .\vendor pywin32 pyarrow matplotlib
+& $py -m pip install --target .\vendor pyarrow matplotlib
 ~~~
 
-然后重新 npm pack。注意 pywin32 的 DLL 布局需要额外验证，且包体会明显变大。
+然后重新 npm pack。注意 pywin32 的 DLL 布局需要额外验证；1.0.1 已单独加入 pywin32，pyarrow/matplotlib 仍未打包。
 
 ## 2. AIMEM：本地 BGE 向量有没有打包？
 
@@ -98,7 +100,8 @@ $env:PYTHONPATH = "$plugin\vendor;$plugin"
 ### 包里有什么
 
 - mcp 1.30.0（MCP v1，代码使用 mcp.server.fastmcp.FastMCP）
-- jieba 0.42.1、pywin32 312、zstandard 0.26.0、pypdf 7.3.1
+- python-docx 1.2.0、openpyxl 3.1.5、lxml 6.1.3、et-xmlfile 2.0.0、pypdf 6.12.2（1.0.1 起随包）
+- jieba 0.42.1、pywin32 312、zstandard 0.26.0
 - pydantic 2.14.4、starlette、uvicorn、httpx 等 MCP 依赖
 - plugin_runtime.py、src/aimem/、locale/、文档面板文件
 

@@ -177,6 +177,8 @@ vendor 中打包：PyYAML 6.0.4、chardet 7.7.0、docxtpl 0.20.2、Jinja2 3.1.6�
 4. vendor 依赖 + PYTHONPATH；engine/contracts/domain_packs 随包。
 5. setup 单独复制 ba-da-* 技能。
 
+1.0.1 起分发包已把 pywin32 加入 vendor，并在 PYTHONPATH/PATH 中补齐 win32、win32/lib、Pythonwin、pywin32_system32；pyarrow/matplotlib 仍未打包，engine 有回退。
+
 ## 给维护者的最小 PR 清单
 
 - [ ] 修 cordis.patch.yml 为顶层数组

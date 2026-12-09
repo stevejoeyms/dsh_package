@@ -169,6 +169,6 @@ dsh plugin --profile desktop add .\plugins\<pkg>.tgz --offline --ignore-scripts
 dsh plugin --profile test add <tgz> --offline --config.store-dir=C:\emptystore
 
 # 压缩 + 哈希
-tar.exe -a -cf DSH-Portable-1.0.0-win-x64.zip DSH-Portable
-Get-FileHash .\DSH-Portable-1.0.0-win-x64.zip -Algorithm SHA256
+tar.exe -a -cf DSH-Portable-1.0.1-win-x64.zip DSH-Portable
+Get-FileHash .\DSH-Portable-1.0.1-win-x64.zip -Algorithm SHA256
 ~~~

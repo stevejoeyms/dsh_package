@@ -56,10 +56,10 @@ output: {
 
 ```powershell
 $py = 'C:\Program Files\...\resources\runtime\primary-runtime\dependencies\python\python.exe'
-& $py -m pip install --target .\vendor PyYAML chardet docxtpl
+& $py -m pip install --target .\vendor PyYAML chardet docxtpl pywin32
 ```
 
-5. 版本改为 `0.1.1`，`files` 增加 `ba_da_engine`、`contracts`、`domain_packs`、`vendor`、`skills`，然后 `npm pack`。
+5. 版本改为 `0.1.2`，`files` 增加 `ba_da_engine`、`contracts`、`domain_packs`、`vendor`、`skills`，然后 `npm pack`。
 
 ## 3. aimem
 
@@ -76,10 +76,10 @@ client.document-panel.js
 4. 安装 Python 依赖（必须 `mcp<2`，v2 已把 FastMCP 改名）：
 
 ```powershell
-& $py -m pip install --target .\vendor "mcp<2" jieba pywin32 zstandard pypdf
+& $py -m pip install --target .\vendor "mcp<2" jieba pywin32 zstandard pypdf python-docx==1.2.0 openpyxl==3.1.5 lxml==6.1.3 et-xmlfile==2.0.0 pypdf==6.12.2
 ```
 
-5. 版本改为 `0.1.20`，`npm pack`。
+5. 版本改为 `0.1.21`，`npm pack`。
 
 ## 4. Playwright
 
@@ -116,8 +116,8 @@ Remove-Item 'payload\DSH-Portable\app\resources\app-update.yml' -Force
 
 ```powershell
 cd payload
-tar.exe -a -cf ..\DSH-Portable-1.0.0-win-x64.zip DSH-Portable
-Get-FileHash ..\DSH-Portable-1.0.0-win-x64.zip -Algorithm SHA256
+tar.exe -a -cf ..\DSH-Portable-1.0.1-win-x64.zip DSH-Portable
+Get-FileHash ..\DSH-Portable-1.0.1-win-x64.zip -Algorithm SHA256
 ```
 
 ## 7. 验证

@@ -28,14 +28,14 @@ $script = irm https://raw.githubusercontent.com/stevejoeyms/dsh_package/main/ins
 
 ### 方式 B：离线包（推荐内网/弱网）
 
-1. 打开 [Releases](https://github.com/stevejoeyms/dsh_package/releases/latest)，下载 `DSH-Portable-1.0.0-win-x64.zip` 与 `SHA256SUMS.txt`。
+1. 打开 [Releases](https://github.com/stevejoeyms/dsh_package/releases/latest)，下载 `DSH-Portable-1.0.1-win-x64.zip` 与 `SHA256SUMS.txt`。
 2. 校验：
    ```powershell
-   Get-FileHash .\DSH-Portable-1.0.0-win-x64.zip -Algorithm SHA256
+   Get-FileHash .\DSH-Portable-1.0.1-win-x64.zip -Algorithm SHA256
    ```
 3. 全部解压到一个可写目录（可以有空格/中文）。若资源管理器提示路径过长，改用：
    ```powershell
-   tar -xf .\DSH-Portable-1.0.0-win-x64.zip -C 'D:\DSH-Portable'
+   tar -xf .\DSH-Portable-1.0.1-win-x64.zip -C 'D:\DSH-Portable'
    ```
    （在线安装器内部已使用 `tar`，不受此影响。）
 4. 双击 `setup.cmd`，等它离线装完 4 个插件。
@@ -49,8 +49,8 @@ $script = irm https://raw.githubusercontent.com/stevejoeyms/dsh_package/main/ins
 | --- | --- | --- |
 | DeepSeek Harness Desktop | 0.2.2-rc.5 | 便携化补丁；自带 Python/Node/pnpm |
 | dsh-meeting-workspace | 0.2.8 | 会议助手：录音、转写、纪要、待办、悬浮胶囊 |
-| @local/data-expert | 0.1.1 | BA/DA 确定性分析：ingest / calc / gate / render |
-| @local/aimem-memory | 0.1.20 | 本地记忆：SQLite 台账、原文证据、图谱、可选 Outlook |
+| @local/data-expert | 0.1.2 | BA/DA 确定性分析：ingest / calc / gate / render |
+| @local/aimem-memory | 0.1.21 | 本地记忆：SQLite 台账、原文证据、图谱、可选 Outlook |
 | @local/playwrightme-connection | 0.1.6 | Edge/Chrome 扩展模式 MCP + 侧栏「浏览器连接」 |
 
 另含 9 个技能：`meeting-*` × 6、`ba-da-*` × 2、`team-browser-workflow` × 1。
@@ -105,8 +105,9 @@ AIMEM_HOME=<包>\home\aimem
 - 全新目录解压 ZIP → `setup.cmd` 离线安装 4 个插件 → 启动；插件页无「异常」。
 - 会议助手侧栏与悬浮胶囊加载；AIMEM MCP `initialize`/`tools/list` 返回工具；data-expert 引擎 `list-ops` 返回 8 个算子；Playwright 内置运行时 `--help` 正常。
 - 含空格与中文的安装路径验证通过。
+- 1.0.1 覆盖补充：AIMEM 文档面板的 python-docx/openpyxl/lxml/pypdf 已随包（Word/Excel 预览实测）；data-expert 的 pywin32 已随包。
 
-未覆盖：真实模型对话、会议真机录音、Playwright 扩展 Token 连接真实浏览器、AIMEM 本地 BGE 向量。
+未覆盖：真实模型对话、会议真机录音、Playwright 扩展 Token 连接真实浏览器、AIMEM 本地 BGE 向量、data-expert 的可选 pyarrow/matplotlib。
 
 运行时细节（data-expert 的 Python/module 解析、AIMEM 向量是否打包）见 [docs/RUNTIME-NOTES.md](docs/RUNTIME-NOTES.md)。
 

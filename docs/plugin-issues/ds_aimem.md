@@ -179,6 +179,8 @@ README 说“插件是 Windows 试点，本仓库提供源码，不是可直接�
 3. 不打包 BGE 资产，明确说明向量未启用。
 4. vendor 含 jieba、pywin32、zstandard、pypdf、pydantic/starlette/uvicorn/httpx 等。
 
+1.0.1 起分发包已把 python-docx 1.2.0、openpyxl 3.1.5、lxml 6.1.3、et-xmlfile 2.0.0、pypdf 6.12.2 加入 vendor，docx/xlsx 预览已实测；仍不包含本地 BGE（llama-server + GGUF）。
+
 ## 给维护者的最小 PR 清单
 
 - [ ] files 补齐 3 个面板文件 + prepack 生成 client.document-panel.js
