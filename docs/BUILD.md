@@ -79,7 +79,38 @@ client.document-panel.js
 & $py -m pip install --target .\vendor "mcp<2" jieba pywin32 zstandard pypdf python-docx==1.2.0 openpyxl==3.1.5 lxml==6.1.3 et-xmlfile==2.0.0 pypdf==6.12.2
 ```
 
-5. 版本改为 `0.1.21`，`npm pack`。
+5. 加入本地 BGE 资产（1.0.2 起）：
+
+```powershell
+# llama.cpp CPU 构建（b13099，26,644,791 字节）
+curl.exe -L --fail -o llama-b13099-bin-win-cpu-x64.zip `
+  https://github.com/ggml-org/llama.cpp/releases/download/b13099/llama-b13099-bin-win-cpu-x64.zip
+# SHA256 E660D64F19C5F6A4F777CE311823524A99AC642BD4C34C181C805DDEE9DD7C4E
+
+# BGE GGUF（26,472,640 字节）
+curl.exe -L --fail -o bge-small-zh-v1.5-q8_0.gguf `
+  "https://huggingface.co/CompendiumLabs/bge-small-zh-v1.5-gguf/resolve/main/bge-small-zh-v1.5-q8_0.gguf?download=true"
+# SHA256 5A88D266870FBD27C6F329DF60DE80E2D4CF3BBD5E6F080BD5C1B2E5ABB12039
+
+New-Item -ItemType Directory -Force embed/bin | Out-Null
+# 最小可运行集（b13099 是启动器 + impl DLL 结构，缺一不可）
+Copy-Item llama-server.exe,llama-server-impl.dll,llama-common.dll,llama.dll, `
+  ggml.dll,ggml-base.dll,ggml-cpu-x64.dll,mtmd.dll,libomp.dll embed/bin
+# VC++ 运行库（从已装 Redistributable 的机器 System32 取；或从 vc_redist.x64.exe 提取）
+Copy-Item C:/Windows/System32/msvcp140.dll,C:/Windows/System32/vcruntime140.dll, `
+  C:/Windows/System32/vcruntime140_1.dll embed/bin
+Copy-Item bge-small-zh-v1.5-q8_0.gguf embed/
+```
+
+   把 `licenses/PROVENANCE.md`、`LICENSE-LLAMA.CPP.txt`、`LICENSE-BGE.txt`、`LICENSE-MSVC-RUNTIME.txt`、`LLVM-OpenMP-LICENSE.txt` 一并放入；`package.json` 的 `files` 必须含 `embed` 和 `licenses`。
+
+6. 版本改为 `0.1.22`，`npm pack` 后用 Harness Python 冒烟：
+
+```powershell
+# status.bundled_bge 应为 true；sync_now 的 vector_index_ready 应为 true
+& $py -I -S -B plugin_runtime.py status
+# 另测 /health 200 和 /v1/embeddings 返回 512 维
+```
 
 ## 4. Playwright
 
@@ -116,8 +147,8 @@ Remove-Item 'payload\DSH-Portable\app\resources\app-update.yml' -Force
 
 ```powershell
 cd payload
-tar.exe -a -cf ..\DSH-Portable-1.0.1-win-x64.zip DSH-Portable
-Get-FileHash ..\DSH-Portable-1.0.1-win-x64.zip -Algorithm SHA256
+tar.exe -a -cf ..\DSH-Portable-1.0.2-win-x64.zip DSH-Portable
+Get-FileHash ..\DSH-Portable-1.0.2-win-x64.zip -Algorithm SHA256
 ```
 
 ## 7. 验证

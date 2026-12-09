@@ -95,68 +95,49 @@ $env:PYTHONPATH = "$plugin\vendor;$plugin"
 
 ## 2. AIMEM：本地 BGE 向量有没有打包？
 
-**没有。** 当前分发包不包含本地向量运行时。
+**1.0.2 起已打包。** 插件包内含 CPU 版 `llama-server`、DLL、512 维 BGE GGUF 模型和许可/来源文件，因此干净安装后语义召回默认可用，不需要用户另外下载模型或安装 Python 包。
 
-### 包里有什么
-
-- mcp 1.30.0（MCP v1，代码使用 mcp.server.fastmcp.FastMCP）
-- python-docx 1.2.0、openpyxl 3.1.5、lxml 6.1.3、et-xmlfile 2.0.0、pypdf 6.12.2（1.0.1 起随包）
-- jieba 0.42.1、pywin32 312、zstandard 0.26.0
-- pydantic 2.14.4、starlette、uvicorn、httpx 等 MCP 依赖
-- plugin_runtime.py、src/aimem/、locale/、文档面板文件
-
-### 缺什么
-
-上游 build_release.py 要求存在但仓库中未提供的 build-assets：
+### 包内资产
 
 ~~~text
-dsh-plugin/build-assets/local-embed/bin/llama-server.exe
-dsh-plugin/build-assets/local-embed/models/bge-small-zh-v1.5-q8_0.gguf
-dsh-plugin/build-assets/site-packages/
-dsh-plugin/build-assets/licenses/
+embed/bin/llama-server.exe          10 KB 启动器
+embed/bin/llama-server-impl.dll     10.2 MB 服务实现
+embed/bin/llama-common.dll          8.9 MB
+embed/bin/llama.dll                 4.3 MB
+embed/bin/ggml.dll、ggml-base.dll、ggml-cpu-x64.dll
+embed/bin/mtmd.dll、libomp.dll
+embed/bin/msvcp140.dll、vcruntime140.dll、vcruntime140_1.dll
+embed/bge-small-zh-v1.5-q8_0.gguf   26,472,640 字节
+licenses/PROVENANCE.md 及 MIT/LLVM/Microsoft 许可文本
 ~~~
 
-分发包没有这些文件，所以：
+- llama.cpp：b13099（commit 666841044），官方 Windows x64 CPU 构建；压缩包 SHA256 `E660D64F19C5F6A4F777CE311823524A99AC642BD4C34C181C805DDEE9DD7C4E`，MIT。
+- 模型：`BAAI/bge-small-zh-v1.5` 的 GGUF 转换（CompendiumLabs，revision `5bf683e6a1bd454bbb60ba051088c50731d63fcb`），BERT 架构，512 维 CLS pooling，MIT；文件 SHA256 `5A88D266870FBD27C6F329DF60DE80E2D4CF3BBD5E6F080BD5C1B2E5ABB12039`。
+- Microsoft VC++ 2015-2022 x64 运行库 14.50.35719.0，按 Microsoft 可再分发条款随包，避免目标机未装 VC++ Redistributable 时启动失败。
+- 以上文件的逐项 SHA256 与来源 URL 在插件 `licenses/PROVENANCE.md`。
 
-- index.js 的 _can_embed() 为 false
-- status 返回 bundled_bge: false
-- embedding.status 为 disabled
-- vector_index_ready 为 false
-- recall 走 SQLite FTS5 + 字面匹配 + 图谱邻域，不走向量
+### 运行时行为
 
-实测 status 片段：
+- `_can_embed()` 为 true；`status.plugin.bundled_bge` 为 `true`。
+- 向量化时由 `embedding_runtime.py` 启动仅绑定 `127.0.0.1` 的临时 `llama-server`，使用随机端口，结束后终止；模型查询走 `/v1/embeddings`，不经过系统代理。
+- `sync_now()` 回执的 `embedding.status` 为 `ok`，`vector_index_ready` 为 `true`。
+- `recall` 的融合排序包含向量一路；实测证据 `match` 为 `semantic`（不再只靠 FTS/字面/图谱）。
 
-~~~json
-{
-  "plugin": {
-    "bundled_bge": false,
-    "recall_tool": "model_decided",
-    "memory_graph_tool": "evidence_only"
-  },
-  "embedding": { "status": "disabled" },
-  "vector_index_ready": false
-}
-~~~
+### 1.0.2 实测记录
 
-### 影响与边界
+在干净解压目录运行 `setup.ps1` 离线安装后：
 
-- **不受影响**：记忆台账、原文证据、FTS5 检索、图谱、偏好快照、文档面板、Outlook 点名读取。
-- **受影响**：语义相似召回（例如“意思相近但字面不同”的查询）会弱一些；memory_graph 和 recall 仍可用。
-- 这不是“装坏了”，而是**可选增强未启用**。如果对外宣称“支持本地 BGE”，需要显式说明是可选资产。
+- `status` 返回 `bundled_bge: true`；
+- `remember` 后 `memory_embedding` 写入 1 行 512 维向量；
+- `recall("客户C合同评审是什么时候？")` 命中 `match: semantic`，score 约 0.70；
+- `sync_now()` 返回 `embedding.status: ok`、`vector_index_ready: true`；
+- 退出后无残留 `llama-server.exe`。
 
-### 后续补齐方式
+### 体积与边界
 
-1. 从上游获取 local-embed 资产（llama-server + GGUF），校验 SHA256。
-2. 放进插件包：
-
-~~~text
-embed/bin/llama-server.exe
-embed/bge-small-zh-v1.5-q8_0.gguf
-~~~
-
-3. 确保 package.json files 包含 embed。
-4. 用 Harness Python 启动 llama-server.exe 做 /health 冒烟，再跑一次 status，应看到 bundled_bge: true 且 embedding.status 不再是 disabled。
-5. 在 README 中写清模型许可、体积和最低内存。
+- 插件 tgz 从约 49 MB 增至约 77 MB，最终 ZIP 约 544 MB；解压后 `embed` 约 56 MB。
+- 只验证了 Windows x64 + Harness Python 3.12；未在无 VC++ 运行库的全新 Windows 镜像上实测（已随包运行库，理论上不依赖系统安装）。
+- GGUF 为 q8_0 量化，CPU 推理；极低内存机器上首次向量化可能比 FTS 慢，失败时仍按原设计静默回退 FTS/图谱。
 
 ## 3. Playwright 运行时
 

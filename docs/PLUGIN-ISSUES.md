@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- |
 | ds_plugin | P1 | npm 包缺少 contracts；client 依赖 staging 拼接；skills 不在包内 | 运行 stage-meeting-bundle.mjs 后打包；setup 单独复制 skills | [ds_plugin](plugin-issues/ds_plugin.md) |
 | ds_analysis | P0 | cordis patch 格式错误；工具 API 过期；Python/engine 不自定位 | 改 patch 数组、execute+output、vendor+自定位 Python | [ds_analysis](plugin-issues/ds_analysis.md) |
-| ds_aimem | P0 | npm 包缺 3 个文件导致插件无法激活；mcp 2.x 不兼容；BGE 资产缺失 | 补文件、生成 client.document-panel.js、固定 mcp<2、跳过 BGE | [ds_aimem](plugin-issues/ds_aimem.md) |
+| ds_aimem | P0 | npm 包缺 3 个文件导致插件无法激活；mcp 2.x 不兼容；BGE 资产缺失 | 补文件、生成 client.document-panel.js、固定 mcp<2、1.0.2 起随包 BGE | [ds_aimem](plugin-issues/ds_aimem.md) |
 | ds_playwright | P1 | 插件不携带运行时；playwrightme.json 绝对路径；UNLICENSED | 随包 Node+Playwright MCP；setup 写 descriptor | [ds_playwright](plugin-issues/ds_playwright.md) |
 
 ## 跨插件共性问题

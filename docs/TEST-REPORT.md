@@ -4,8 +4,8 @@
 
 ## 最终产物
 
-- `DSH-Portable-1.0.1-win-x64.zip`（515,674,134 字节）
-- SHA256：`294D6081CACFEBA609D07DB3C1B26F0A54A7F2DA31332620589A0002A0555E22`
+- `DSH-Portable-1.0.2-win-x64.zip`（543,708,660 字节）
+- SHA256：`4287E9FCC6A2713CDFC64978E47ED1B9E3703E4D30C54B030F8E88F5D7E19AA6`
 
 ## 端到端结果
 
@@ -22,6 +22,7 @@
 | Playwright | 内置 `node.exe ...\@playwright\mcp\cli.js --help` | 通过；运行时可用 |
 
 | AIMEM 文档 | 安装后 documents file 预览 docx/xlsx | 通过（1.0.1 起随包 python-docx/openpyxl/lxml/pypdf） |
+| AIMEM BGE | 干净安装后 `status`、`remember`、`recall`、`sync_now` | 通过（1.0.2 起随包；`bundled_bge=true`、`match=semantic`、`vector_index_ready=true`） |
 | data-expert Python | 安装后 import win32com.client + list-ops | 通过（1.0.1 起随包 pywin32） |
 
 ## 修复记录
@@ -37,7 +38,16 @@
 - 真实模型对话全链路（最终包 `home` 无账号配置）。
 - 会议真机双轨录音、蓝牙热切换、长会恢复。
 - Playwright 扩展 Token 连接真实 Edge/Chrome、内网 SSO。
-- AIMEM 本地 BGE 向量（未打包 llama-server 与模型，回退字面/FTS）。
-- data-expert Excel COM（未打包 pywin32；仍可用 OpenPyXL 路径）。
+- 无 VC++ 运行库的全新 Windows 镜像（1.0.2 已随包运行库，但未在纯净镜像回归）。
+- data-expert Excel COM 真机回归（pywin32 已随包；仍可用 OpenPyXL 路径）。
+
+## 1.0.2 补充：AIMEM 本地 BGE
+
+- 插件升级到 0.1.22，新增 llama.cpp b13099 CPU 服务、`bge-small-zh-v1.5-q8_0.gguf`（512 维 CLS pooling）、所需 DLL、Microsoft VC++ 运行库及许可/来源文件。
+- 干净解压 1.0.2 ZIP → `setup.ps1 -NoPause -NoShortcut` 离线安装成功，4 个插件均安装。
+- AIMEM `status` 返回 `bundled_bge: true`；`remember` 后 `memory_embedding` 写入 1 行 512 维向量。
+- `recall("客户C合同评审是什么时候？")` 命中证据 `match: semantic`（score 约 0.70），证明不是仅 FTS。
+- `sync_now()` 返回 `embedding: {status: ok}`、`vector_index_ready: true`；退出后无残留 `llama-server.exe`。
+- `/health` 200、`/v1/embeddings` 返回 512 个浮点数；带中文的模型路径也通过。
 
 运行时模块来源见 [RUNTIME-NOTES.md](RUNTIME-NOTES.md)；四个插件的上游缺陷清单见 [PLUGIN-ISSUES.md](PLUGIN-ISSUES.md)。

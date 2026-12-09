@@ -4,7 +4,7 @@
 
 ## 结论
 
-P0。npm 包缺少 3 个文件，插件在干净 profile 中**无法激活**；mcp 版本未约束，mcp 2.x 会直接 import 失败；本地 BGE 向量资产不在仓库里，当前包只能走字面/FTS/图谱。
+P0。npm 包缺少 3 个文件，插件在干净 profile 中**无法激活**；mcp 版本未约束，mcp 2.x 会直接 import 失败；本地 BGE 向量资产不在仓库里，上游默认包只能走字面/FTS/图谱（分发包 1.0.2 已自行补齐，见问题 4）。
 
 ## 问题 1：npm files 漏了 3 个文件，插件 import 失败
 
@@ -127,7 +127,7 @@ dsh-plugin/build-assets/requirements-win-amd64-py312.lock
 
 在干净 clone 上执行一条构建命令即可产出 tgz，且哈希稳定。
 
-## 问题 4：本地 BGE 向量未打包，语义召回降级
+## 问题 4：上游不提供 build-assets，默认包无本地 BGE
 
 **现象**
 
@@ -156,6 +156,13 @@ embed/bin/llama-server.exe 与 embed/bge-small-zh-v1.5-q8_0.gguf 未随包；_ca
 - status/UI 明确显示“向量未启用”及启用方法，而不是静默降级。
 - 文档写清模型许可、体积、最低内存。
 
+**分发包 1.0.2 的补齐**
+
+- 已从 llama.cpp b13099 官方 Windows x64 CPU Release 取 `llama-server` 及最小 DLL 集，从 `CompendiumLabs/bge-small-zh-v1.5-gguf` 取 512 维 q8_0 模型。
+- 随包附 Microsoft VC++ 2015-2022 x64 运行库，避免目标机未装 Redistributable。
+- 许可与逐文件 SHA256 写入插件 `licenses/PROVENANCE.md`；AIMEM 版本升至 0.1.22。
+- 干净安装后实测：`bundled_bge=true`、`embedding.status=ok`、`vector_index_ready=true`、`recall` 命中 `match=semantic`。
+
 ## 问题 5：package.json 缺少 engines.dsh
 
 建议增加：
@@ -176,17 +183,17 @@ README 说“插件是 Windows 试点，本仓库提供源码，不是可直接�
 
 1. 补 document-panel-host.js、document-panel.cjs、client.document-panel.js，版本 0.1.20。
 2. vendor 固定 mcp 1.30.0。
-3. 不打包 BGE 资产，明确说明向量未启用。
+3. 1.0.2 起随包 BGE 资产（llama.cpp b13099 + BGE GGUF + VC++ 运行库 + licenses）；早期 1.0.0/1.0.1 未打包。
 4. vendor 含 jieba、pywin32、zstandard、pypdf、pydantic/starlette/uvicorn/httpx 等。
 
-1.0.1 起分发包已把 python-docx 1.2.0、openpyxl 3.1.5、lxml 6.1.3、et-xmlfile 2.0.0、pypdf 6.12.2 加入 vendor，docx/xlsx 预览已实测；仍不包含本地 BGE（llama-server + GGUF）。
+1.0.1 起分发包已把 python-docx 1.2.0、openpyxl 3.1.5、lxml 6.1.3、et-xmlfile 2.0.0、pypdf 6.12.2 加入 vendor，docx/xlsx 预览已实测；1.0.2 起再加入本地 BGE（llama-server + GGUF），语义召回已实测。
 
 ## 给维护者的最小 PR 清单
 
 - [ ] files 补齐 3 个面板文件 + prepack 生成 client.document-panel.js
 - [ ] 固定 mcp<2（或适配 2.x）
 - [ ] 提供 build-assets 获取方式，保证 clone 可复现
-- [ ] BGE 资产：随包或可选下载 + 哈希 + 许可
+- [x] BGE 资产：分发包 1.0.2 已随包 + 哈希 + 许可（上游仓库仍建议提供 build-assets 脚本）
 - [ ] 增加 engines.dsh
 - [ ] 修正 README 的安装物说明
 - [ ] CI：pack → 干净 profile 安装 → import/MCP tools 冒烟

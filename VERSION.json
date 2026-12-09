@@ -1,15 +1,15 @@
 {
-    "packageVersion":  "1.0.1",
+    "packageVersion":  "1.0.2",
     "dshVersion":  "0.2.2-rc.5",
     "plugins":  {
                     "@local/playwrightme-connection":  "0.1.6",
-                    "@local/aimem-memory":  "0.1.21",
+                    "@local/aimem-memory":  "0.1.22",
                     "dsh-meeting-workspace":  "0.2.8",
                     "@local/data-expert":  "0.1.2"
                 },
     "builtAt":  "2026-12-09",
-    "releaseSha256":  "294D6081CACFEBA609D07DB3C1B26F0A54A7F2DA31332620589A0002A0555E22",
+    "releaseSha256":  "4287E9FCC6A2713CDFC64978E47ED1B9E3703E4D30C54B030F8E88F5D7E19AA6",
     "platform":  "win32-x64",
-    "releaseSize":  515674134,
-    "releaseAsset":  "DSH-Portable-1.0.1-win-x64.zip"
+    "releaseSize":  543708660,
+    "releaseAsset":  "DSH-Portable-1.0.2-win-x64.zip"
 }

@@ -84,7 +84,7 @@ home 和 userdata **绝不能进 ZIP**；setup 在目标机创建。
 1. 构建插件 tgz（细节见 docs/BUILD.md）：
    - meeting：运行 stage-meeting-bundle.mjs 后 npm pack。
    - data-expert：改 patch 数组、execute+output、vendor Python、engine 随包。
-   - aimem：补 3 个面板文件、vendor mcp<2、不打包 BGE。
+   - aimem：补 3 个面板文件、vendor mcp<2、打包 BGE（llama.cpp CPU + GGUF + VC++ 运行库 + licenses）。
    - playwright：下载固定 Node/Playwright MCP、build.py、解压到 runtime/playwright。
 2. 复制已安装 DSH 到 payload/app。
 3. 运行 scripts/patch-portable-asar.mjs，删除 Uninstall.exe 和 app-update.yml。
@@ -120,7 +120,7 @@ home 和 userdata **绝不能进 ZIP**；setup 在目标机创建。
 - [ ] 解压到含空格/中文路径，setup + 启动成功。
 - [ ] 插件页 4 个插件均无“异常”。
 - [ ] 主界面 __DSH_BOOT__ 含 meeting/aimem/playwright 客户端。
-- [ ] AIMEM MCP initialize + tools/list + status。
+- [ ] AIMEM MCP initialize + tools/list + status；`bundled_bge=true`，remember/recall 命中 `match=semantic`，sync_now 的 `vector_index_ready=true`。
 - [ ] data-expert list-ops 返回 8 算子。
 - [ ] Playwright cli.js --help。
 - [ ] 会议侧栏/悬浮胶囊出现。
@@ -128,7 +128,7 @@ home 和 userdata **绝不能进 ZIP**；setup 在目标机创建。
 - [ ] 在线安装器：latest 下载 + SHA256 + setup。
 - [ ] 空 pnpm store 下离线安装本地 tgz。
 
-无法在本机覆盖的：真实模型对话、真实会议硬件、真实 Edge 扩展/SSO、AIMEM BGE。
+无法在本机覆盖的：真实模型对话、真实会议硬件、真实 Edge 扩展/SSO、无 VC++ 运行库的全新 Windows 镜像。
 
 ## 7. 隐私/安全清单
 
@@ -144,7 +144,7 @@ home 和 userdata **绝不能进 ZIP**；setup 在目标机创建。
 ## 8. 发布流程
 
 1. git tag vX.Y.Z；Release 附件放 ZIP + SHA256SUMS.txt。
-2. 资产上限 2 GB/文件；ZIP 约 479 MiB，正常。
+2. 资产上限 2 GB/文件；1.0.2 ZIP 约 519 MiB（543,708,660 字节），正常。
 3. 上传用 curl --data-binary，流式，避免 Invoke-RestMethod 把 500 MB 读进内存。
 4. Release body 写 SHA256、DSH/插件版本、已知限制。
 5. 上传后必须跑一次在线安装器（latest），不要只测本地 -ZipPath。
@@ -169,6 +169,6 @@ dsh plugin --profile desktop add .\plugins\<pkg>.tgz --offline --ignore-scripts
 dsh plugin --profile test add <tgz> --offline --config.store-dir=C:\emptystore
 
 # 压缩 + 哈希
-tar.exe -a -cf DSH-Portable-1.0.1-win-x64.zip DSH-Portable
-Get-FileHash .\DSH-Portable-1.0.1-win-x64.zip -Algorithm SHA256
+tar.exe -a -cf DSH-Portable-1.0.2-win-x64.zip DSH-Portable
+Get-FileHash .\DSH-Portable-1.0.2-win-x64.zip -Algorithm SHA256
 ~~~
