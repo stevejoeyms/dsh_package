@@ -2,7 +2,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$PayloadDir,
   [string]$OutputZip = '',
-  [string]$Version = '1.0.0'
+  [string]$Version = '1.0.2'
 )
 $ErrorActionPreference = 'Stop'
 $PayloadDir = (Resolve-Path -LiteralPath $PayloadDir).Path
@@ -13,8 +13,8 @@ $required = @(
   'app\DeepSeek Harness.exe',
   'app\resources\app.asar',
   'plugins\dsh-meeting-workspace-0.2.8.tgz',
-  'plugins\local-data-expert-0.1.1.tgz',
-  'plugins\local-aimem-memory-0.1.20.tgz',
+  'plugins\local-data-expert-0.1.2.tgz',
+  'plugins\local-aimem-memory-0.1.22.tgz',
   'plugins\local-playwrightme-connection-0.1.6.tgz',
   'runtime\playwright\node\node.exe',
   'template\profile\package.json',
