@@ -1,0 +1,190 @@
+# ds_aimem / @local/aimem-memory 0.1.19
+
+验证环境：Windows x64、DSH Desktop 0.2.2-rc.5、Harness Python 3.12.14。
+
+## 结论
+
+P0。npm 包缺少 3 个文件，插件在干净 profile 中**无法激活**；mcp 版本未约束，mcp 2.x 会直接 import 失败；本地 BGE 向量资产不在仓库里，当前包只能走字面/FTS/图谱。
+
+## 问题 1：npm files 漏了 3 个文件，插件 import 失败
+
+**现象**
+
+安装后启动 DSH，stderr 出现：
+
+~~~text
+dsh: warning: 1 entry did not activate
+aimem-memory-bundle (@local/aimem-memory): failed to import:
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module
+...\node_modules\@local\aimem-memory\document-panel-host.js
+imported from ...\node_modules\@local\aimem-memory\index.js
+~~~
+
+插件页显示该 bundle “未运行”，@aimem 客户端不出现。
+
+**根因**
+
+package.json 的 files 列表：
+
+~~~json
+"files": [
+  "index.js",
+  "client.cjs",
+  "plugin_runtime.py",
+  "sync_receipt.py",
+  "embedding_runtime.py",
+  "cordis.patch.yml",
+  "icon.svg",
+  "locale",
+  "src",
+  "vendor",
+  "embed",
+  "licenses",
+  "THIRD-PARTY.md"
+]
+~~~
+
+没有：
+
+- document-panel-host.js（index.js 直接 import）
+- document-panel.cjs
+- client.document-panel.js（client.cjs 运行时 require）
+
+上游 build_release.py 会显式把这几个文件塞进 tgz，但直接从 dsh-plugin 目录 npm pack 不会；package.json 没有 prepack，导致“源码包”和“发布包”行为不一致。
+
+**建议修复**
+
+- files 增加 document-panel-host.js、document-panel.cjs、client.document-panel.js。
+- prepack 中执行：
+
+~~~powershell
+Copy-Item document-panel.cjs client.document-panel.js -Force
+~~~
+
+- 增加 pack 冒烟：npm pack → 解包断言 3 个文件存在 → 在干净 DSH profile 安装 → import 成功。
+
+**分发包当前做法**
+
+已补齐 3 个文件，版本 0.1.20；修复后 MCP server 正常启动，status/tools 可用。
+
+**验收**
+
+~~~text
+1 entry did not activate 不再出现
+插件页 aimem 组件显示运行中
+@aimem 客户端进入 __DSH_BOOT__
+~~~
+
+## 问题 2：mcp 2.x 不兼容，代码仍用 FastMCP
+
+**现象**
+
+若 vendor 中安装的是 mcp 2.x：
+
+~~~text
+ModuleNotFoundError: No module named 'mcp.server.fastmcp'
+This is mcp 2.x, where FastMCP was renamed to MCPServer
+~~~
+
+**根因**
+
+插件代码 import mcp.server.fastmcp.FastMCP；mcp 2.x 改名/改 API。package.json 没有声明 mcp 依赖或版本范围，vendor 由人工准备，容易装成 2.x。
+
+**建议修复**
+
+- 在 package.json/README 固定：mcp>=1.28,<2。
+- 或适配 mcp 2.x 的 MCPServer API。
+- build_release.py 的 requirements lock 中锁定 mcp 1.x。
+- 启动时检查 mcp.__version__，给出明确错误。
+
+**分发包当前做法**
+
+vendor 固定 mcp 1.30.0；已实测 initialize/tools/list/status 正常。
+
+## 问题 3：build-assets 不在仓库，发布不可复现
+
+**现象**
+
+build_release.py 断言以下目录存在：
+
+~~~text
+dsh-plugin/build-assets/site-packages
+dsh-plugin/build-assets/local-embed/bin
+dsh-plugin/build-assets/local-embed/models
+dsh-plugin/build-assets/licenses
+dsh-plugin/build-assets/requirements-win-amd64-py312.lock
+~~~
+
+但 .gitignore 忽略了 dsh-plugin/build-assets/，仓库中没有这些资产，无法从源码复现 README 里的单文件 tgz。
+
+**建议修复**
+
+- 提供 build-assets 的下载脚本 + SHA256 清单；或
+- 把必需资产上传到 GitHub Release，并在 build 脚本中按哈希拉取；或
+- 把向量资产改为可选安装，不阻塞基础包构建。
+
+**验收**
+
+在干净 clone 上执行一条构建命令即可产出 tgz，且哈希稳定。
+
+## 问题 4：本地 BGE 向量未打包，语义召回降级
+
+**现象**
+
+status 返回：
+
+~~~json
+{
+  "plugin": { "bundled_bge": false },
+  "embedding": { "status": "disabled" },
+  "vector_index_ready": false
+}
+~~~
+
+**根因**
+
+embed/bin/llama-server.exe 与 embed/bge-small-zh-v1.5-q8_0.gguf 未随包；_can_embed() 为 false。
+
+**影响**
+
+- 记忆台账、FTS5、原文证据、图谱、偏好快照、文档面板、Outlook 点名读取都正常。
+- 语义相似召回弱化；依赖向量的查询可能少召回。
+
+**建议修复**
+
+- 如果宣称“支持本地 BGE”，必须在 release 中提供 embed 资产，或在安装器中提供带哈希的可选下载。
+- status/UI 明确显示“向量未启用”及启用方法，而不是静默降级。
+- 文档写清模型许可、体积、最低内存。
+
+## 问题 5：package.json 缺少 engines.dsh
+
+建议增加：
+
+~~~json
+"engines": { "dsh": ">=0.2.2-rc.5 <0.3.0" }
+~~~
+
+## 问题 6：README 与发布形态不一致
+
+README 说“插件是 Windows 试点，本仓库提供源码，不是可直接安装的 Windows 包”；同时又描述单文件 tgz 安装。建议明确：
+
+- 哪个文件是推荐安装物；
+- 源码目录是否能直接 npm pack；
+- 哪些功能在没有 build-assets 时会降级。
+
+## 分发包当前 workaround
+
+1. 补 document-panel-host.js、document-panel.cjs、client.document-panel.js，版本 0.1.20。
+2. vendor 固定 mcp 1.30.0。
+3. 不打包 BGE 资产，明确说明向量未启用。
+4. vendor 含 jieba、pywin32、zstandard、pypdf、pydantic/starlette/uvicorn/httpx 等。
+
+## 给维护者的最小 PR 清单
+
+- [ ] files 补齐 3 个面板文件 + prepack 生成 client.document-panel.js
+- [ ] 固定 mcp<2（或适配 2.x）
+- [ ] 提供 build-assets 获取方式，保证 clone 可复现
+- [ ] BGE 资产：随包或可选下载 + 哈希 + 许可
+- [ ] 增加 engines.dsh
+- [ ] 修正 README 的安装物说明
+- [ ] CI：pack → 干净 profile 安装 → import/MCP tools 冒烟

@@ -1,0 +1,29 @@
+# 四个插件的上游问题清单
+
+记录时间：2026-12-09。验证环境：Windows x64、DSH Desktop 0.2.2-rc.5。
+
+这份清单不是“抱怨”，而是**可直接转给各插件维护者的缺陷报告**。每一条都包含现象、复现、根因、建议修复和验收标准；分发包里的 workaround 也一并写明，便于对比“临时绕过”和“上游修复”。
+
+| 插件 | 最高级别 | 核心问题 | 分发包 workaround | 详情 |
+| --- | --- | --- | --- | --- |
+| ds_plugin | P1 | npm 包缺少 contracts；client 依赖 staging 拼接；skills 不在包内 | 运行 stage-meeting-bundle.mjs 后打包；setup 单独复制 skills | [ds_plugin](plugin-issues/ds_plugin.md) |
+| ds_analysis | P0 | cordis patch 格式错误；工具 API 过期；Python/engine 不自定位 | 改 patch 数组、execute+output、vendor+自定位 Python | [ds_analysis](plugin-issues/ds_analysis.md) |
+| ds_aimem | P0 | npm 包缺 3 个文件导致插件无法激活；mcp 2.x 不兼容；BGE 资产缺失 | 补文件、生成 client.document-panel.js、固定 mcp<2、跳过 BGE | [ds_aimem](plugin-issues/ds_aimem.md) |
+| ds_playwright | P1 | 插件不携带运行时；playwrightme.json 绝对路径；UNLICENSED | 随包 Node+Playwright MCP；setup 写 descriptor | [ds_playwright](plugin-issues/ds_playwright.md) |
+
+## 跨插件共性问题
+
+1. **缺少 engines.dsh**：除 meeting-workspace 外，其余三个包没有声明 DSH 兼容范围。建议统一为：
+   ~~~json
+   "engines": { "dsh": ">=0.2.2-rc.5 <0.3.0" }
+   ~~~
+2. **skills 与插件包分离**：meeting、data-expert、playwright 的技能都在仓库 .dsh/skills，不在 npm 包内；dsh plugin add 不会安装技能。建议随包或由安装器显式复制，并做版本清单。
+3. **npm pack 不可复现**：aimem、meeting、data-expert 都依赖仓库里的额外 build/staging 脚本，但 package.json 没有 prepack。建议加 prepack，并在 CI 中执行“pack → 装到干净 profile → 启动插件”的冒烟。
+4. **许可证**：ds_plugin、ds_analysis、ds_playwright 未见明确 LICENSE；ds_playwright 插件包写的是 UNLICENSED。对外分发前必须补齐或取得书面授权。
+5. **错误可见性**：插件加载失败时，UI 往往只显示“未运行/异常”或空白面板；建议在插件详情/侧栏暴露结构化诊断（错误码、缺失文件、运行时路径）。
+
+## 优先级建议
+
+- 先修 **P0**：ds_analysis 的 patch/工具 API、ds_aimem 的缺文件与 mcp 版本。这两项会让插件在干净机器上“装了但不可用”。
+- 再修 **P1**：ds_plugin 的 contracts/skills、ds_playwright 的运行时供给与许可证。
+- 最后做 **P2**：engines.dsh、README 准确性、错误可见性、版本清单。
