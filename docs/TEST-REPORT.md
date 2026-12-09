@@ -14,6 +14,7 @@
 | 便携启动 | 复制安装目录，改应用标识 + `DSH_DESKTOP_USER_DATA`，独立 `DSH_HOME` | 通过；主窗口、`dsh web` 正常 |
 | 与已安装版共存 | 已安装版保持运行，启动便携副本 | 通过；无单实例冲突 |
 | 离线安装 | 空目录解压最终 ZIP，运行 `setup.cmd` | 通过；4 插件、9 技能、Playwright 配置 |
+| 在线安装器 | `install.ps1 -Destination ... -NoLaunch -NoShortcut`（latest） | 通过；下载 543,708,660 字节，SHA256 校验通过，安装 1.0.2 |
 | 中文/空格路径 | `C:\DSH 测试 安装\DSH-Portable` 解压 + 安装 + 启动 | 通过；profile 内绝对路径正确 |
 | 插件加载 | 主界面 `__DSH_BOOT__` / 插件页 | meeting、aimem、playwright 客户端均加载；data-expert 安装且无异常 |
 | 会议助手 | 侧栏「会议助手」、悬浮胶囊 | 通过；UI 按钮出现 |
@@ -45,6 +46,7 @@
 
 - 插件升级到 0.1.22，新增 llama.cpp b13099 CPU 服务、`bge-small-zh-v1.5-q8_0.gguf`（512 维 CLS pooling）、所需 DLL、Microsoft VC++ 运行库及许可/来源文件。
 - 干净解压 1.0.2 ZIP → `setup.ps1 -NoPause -NoShortcut` 离线安装成功，4 个插件均安装。
+- 在线安装器从最新 Release 下载 1.0.2，`SHA256SUMS.txt` 校验通过并完成离线插件安装。
 - AIMEM `status` 返回 `bundled_bge: true`；`remember` 后 `memory_embedding` 写入 1 行 512 维向量。
 - `recall("客户C合同评审是什么时候？")` 命中证据 `match: semantic`（score 约 0.70），证明不是仅 FTS。
 - `sync_now()` 返回 `embedding: {status: ok}`、`vector_index_ready: true`；退出后无残留 `llama-server.exe`。
