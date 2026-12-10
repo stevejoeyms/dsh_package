@@ -93,5 +93,5 @@
 - 宿主桥（`aimem-llm-bridge.js`）：6 项单测覆盖 token 校验、无模型、无 `ctx.llm`、空请求、关闭后拒连、env 不携带凭据。
 - 打包树 e2e `e2e_llm_bridge.py`：打包运行时 → 假桥 → 台账，两类提示词各一次调用，证据标签 `llm:deepseek-account/deepseek-flash`，二次同步 0 次模型调用，`config.json` 只剩消化偏好。
 - Node：`client.test.cjs` + `aimem-admin.test.cjs` + `aimem-llm-bridge.test.cjs` + `index.test.mjs` 共 18 项通过（打包树 admin runner 4/4）；Python：`test_plugin_runtime` 30 项、`src/aimem/tests` 208 项通过（3 跳过）。
-- 产物：`DSH-Portable-1.0.4-win-x64.zip`（545,137,863 字节），SHA256 `BC013379FCDA223457106E713AF7CDF2DDD6539F2CBC175E5E2DD5113D18787A`。
+- 产物：`DSH-Portable-1.0.4-win-x64.zip`（545,137,870 字节），SHA256 `C9D88D235B703B618C086B23871E54D56F74EBE2B3A102A28FA069FD6E382AD8`。
 - 未覆盖：真实签名账号下的模型调用（本轮只用假桥验证协议与落账）、真实 Outlook 回填、LLM 费用路径。
