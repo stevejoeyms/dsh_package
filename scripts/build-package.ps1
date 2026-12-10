@@ -2,7 +2,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$PayloadDir,
   [string]$OutputZip = '',
-  [string]$Version = '1.0.4'
+  [string]$Version = '1.0.5'
 )
 $ErrorActionPreference = 'Stop'
 $PayloadDir = (Resolve-Path -LiteralPath $PayloadDir).Path
@@ -14,7 +14,7 @@ $required = @(
   'app\resources\app.asar',
   'plugins\dsh-meeting-workspace-0.2.8.tgz',
   'plugins\local-data-expert-0.1.2.tgz',
-  'plugins\local-aimem-memory-0.1.24.tgz',
+  'plugins\local-aimem-memory-0.1.25.tgz',
   'plugins\local-playwrightme-connection-0.1.6.tgz',
   'runtime\playwright\node\node.exe',
   'template\profile\package.json',

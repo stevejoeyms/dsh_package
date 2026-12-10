@@ -95,3 +95,16 @@
 - Node：`client.test.cjs` + `aimem-admin.test.cjs` + `aimem-llm-bridge.test.cjs` + `index.test.mjs` 共 18 项通过（打包树 admin runner 4/4）；Python：`test_plugin_runtime` 30 项、`src/aimem/tests` 208 项通过（3 跳过）。
 - 产物：`DSH-Portable-1.0.4-win-x64.zip`（545,137,870 字节），SHA256 `C9D88D235B703B618C086B23871E54D56F74EBE2B3A102A28FA069FD6E382AD8`。
 - 未覆盖：真实签名账号下的模型调用（本轮只用假桥验证协议与落账）、真实 Outlook 回填、LLM 费用路径。
+
+## 1.0.5 补充：AIMEM 0.1.25 模型目录选择 + 通用提示词（2026-12-10）
+
+- 变更记录：`ds_aimem/openspec/changes/aimem-model-picker-and-generic-digest-prompts`，`validate --all --strict` 通过后归档。主规格：MODIFIED「DSH Model Binding」「Owner-Only Digest Preferences」「One-Click Digest Entries」；REMOVED「Guided LLM Tool」，ADDED「Guided LLM Tools」。
+- 插件包：`local-aimem-memory-0.1.25.tgz`，79,822,750 字节，SHA-256 `47bf24b82ec129897f93911183100912c70a1c5e4641c8ba1ed004ebc0dd7263`。
+- 面板：「消化模型」改为下拉，选项来自 `ctx.llm.listProviders()` + `listModels()`（DSH 设置里那套目录），首项「跟随 DSH 当前模型」；另有「刷新列表」。选中具体模型后 `config.json` 写 `llm.provider` + `llm.model`；选「跟随」保存时清除。
+- 宿主：新增只读 `aimem/admin` 动作 `models`（60 s 缓存、5 s 单 provider 超时、单 provider 失败标 `error`、不启动 Python）；桥 `POST /chat` 接受 `model:{provider,model}` pin，非法 pin 回 `invalid_model`，`GET /models` 供 MCP `list_models`。
+- 提示词：初始化只问三件事（来源 / Outlook 回填起点 / 每日任务），增量直接 `sync_now(include_outlook=true)`；删除客户名、写死日期、写死 09:00、`$python ... outlook select` 假命令和 A/B/C 选项。
+- Node：`client.test.cjs` 9 项 + `aimem-llm-bridge.test.cjs` 12 项 + `aimem-admin.test.cjs` 5 项（+1 条件跳过）+ `index.test.mjs` = 27 通过；打包树 admin runner 6/6（含 pin 保存与清除）。
+- Python：`test_plugin_runtime` 36 项、`src/aimem/tests` 208 项通过（3 跳过）。
+- 打包树 e2e `e2e_llm_bridge.py`：4 次桥调用（2 次带 pin），证据标签两种（`llm:deepseek-account/deepseek-flash`、`llm:zai-coding-cn/glm-5.3`），无变化重放 0 次模型调用，`config.json` 的 `llm` 键为 `allowed_sources/enabled/model/provider/timeout_s`。
+- 产物：`DSH-Portable-1.0.5-win-x64.zip`（546,093,943 字节，8,913 个文件），SHA256 `094767BF911892AE1DD2A400D17DAF3DD185286CED2CB7A60827994D52B36C8B`。
+- 未覆盖：真实签名账号下的模型目录与模型调用（本轮用假宿主目录与假桥）、真实 Outlook 回填、1.0.5 便携包实机 UI 截图。

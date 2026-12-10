@@ -16,6 +16,8 @@
 > **1.0.3 / aimem 0.1.23（2026-12-10）**：/aimem-documents 移除，左侧「本地记忆」面板实测可见；初始化/增量两个入口均正确填入新对话草稿且不自动发送；aimem/admin 与 configure_llm 通过 Node+Python 校验。Node 11 通过 + 1 条件跳过，Python 24 项通过。ds_aimem 从 P0 降为 P1。
 >
 > **1.0.4 / aimem 0.1.24（2026-12-10）**：消化改用 DSH 当前模型，面板不再有 provider / 模型 / Base URL / API Key 输入，改用宿主 `ctx.llm`（本地回环桥 + 每进程 token）。Node 18 项、Python 30+208 项、打包树 e2e（`e2e_llm_bridge.py`）通过；这类“第二份模型配置”问题建议作为跨插件检查项。
+>
+> **1.0.5 / aimem 0.1.25（2026-12-10）**：0.1.24 的“完全跟随 DSH”被判为不灵活——改为面板模型下拉，选项直接来自 DSH 的 `listProviders/listModels`，可跟随也可固定 `provider/model` pin；不再有 Base URL/Key。初始化/增量提示词去掉客户名、写死日期/时间、假命令和选项式问答。Node 27 项、Python 36+208 项、打包树 e2e（4 次桥调用、2 次带 pin）通过。同类插件若要“选模型”，把目录读宿主、只存路由名即可。
 
 ## 跨插件共性问题
 

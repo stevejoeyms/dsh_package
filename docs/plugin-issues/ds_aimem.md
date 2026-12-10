@@ -241,3 +241,14 @@ README 说“插件是 Windows 试点，本仓库提供源码，不是可直接�
 - **降级**：无 `ctx.llm` → `no_llm_service`；未选模型 → `no_model_selected`；桥不可达 → `bridge_unavailable`；都只让 `llm.status=disabled`，规则与向量照常。
 - **测试**：Node 18 项（新增 `aimem-llm-bridge.test.cjs` 6 项：token、非回环、无模型、无服务、空请求、env 不携带凭据）；Python 30 + 208 项；打包树 `e2e_llm_bridge.py` 证明两类提示词各一次调用、证据标签 `llm:deepseek-account/deepseek-flash`、重放 0 调用。
 - **教训**：面板上的“可选模型”如果和宿主已有模型选择重叠，迟早变成第二份真相；先确认宿主有没有该能力（`ctx.llm`），再决定是解析凭据还是直接转调。
+
+## 0.1.25 模型目录选择 + 通用提示词（2026-12-10）
+
+- **问题**：0.1.24 把消化模型绑成“完全跟随 DSH 当前选择”，面板只有一行只读文字。用户判断是“无法判断、不灵活”：想换消化模型就得改 DSH 全局默认；另外初始化/增量提示词写死了客户名、上线日期、09:00 和一个不存在的 `$python ... outlook select` 命令，换个项目就不适用。
+- **改法**：
+  - 目录来自宿主 `ctx.llm.listProviders()` + `listModels(provider)`，面板下拉首项「跟随 DSH 当前模型」，其余按 provider 分组；保存写可选 `llm.provider` + `llm.model` pin（两个都有才生效），选「跟随」清除。
+  - `aimem/admin` 新增只读 `models`（60 s 缓存、5 s 单 provider 超时、单个 provider 失败只降级该项，不启动 Python）；桥 `POST /chat` 接受 `model` pin，格式非法回 `invalid_model`，`GET /models` 供 MCP `list_models`。
+  - 提示词：初始化只问三件事（来源 / Outlook 回填起点 / 每日任务），增量直接 `sync_now(include_outlook=true)`；删除客户名、写死日期/时间、假命令与 A/B/C 选项。
+- **一致性**：pin 只存路由名，不存端点/密钥；跟随模式不随请求下发 model，DSH 中途换模型下一次就生效；证据标签用响应里的实际 `provider/model`。
+- **测试**：Node 27 项（桥 12 / 面板 9 / admin 5 / index 1）+ 打包树 runner 6/6；Python 36 + 208 项；打包树 e2e 4 次桥调用（2 次带 pin），两种证据标签并存，重放 0 调用。
+- **教训**：把“选择”与“凭据”分开——目录读宿主、只存路由名；“跟随全局默认”可以作为首项，但不能是唯一选项。

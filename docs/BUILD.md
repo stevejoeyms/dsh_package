@@ -64,11 +64,11 @@ $py = 'C:\Program Files\...\resources\runtime\primary-runtime\dependencies\pytho
 ## 3. aimem
 
 1. 复制 `ds_aimem\dsh-plugin` 的包文件、`docs` 不需要、`src\aimem` 需要。
-2. 0.1.23 起不再有文档面板：不要生成 `client.document-panel.js`，也不要带 `document-panel-host.js` / `document-panel.cjs`。0.1.24 起必须带 `aimem-llm-bridge.js`（宿主模型桥），漏了它面板会显示“未接入模型”。
+2. 0.1.23 起不再有文档面板：不要生成 `client.document-panel.js`，也不要带 `document-panel-host.js` / `document-panel.cjs`。0.1.24 起必须带 `aimem-llm-bridge.js`（宿主模型桥），漏了它面板的模型下拉会显示“没有可读的模型目录”。0.1.25 起该文件还负责 `GET /models`（目录来自 `ctx.llm`）与 `/chat` 的 `model` pin。
 3. `package.json` 的 `files` 必须含 `aimem-admin.js`（面板 RPC），并移除上面三个旧文件。`build_release.py` 的 allowlist 同步改为：
 
 ```text
-package.json index.js client.cjs aimem-admin.js plugin_runtime.py sync_receipt.py embedding_runtime.py cordis.patch.yml icon.svg README.md
+package.json index.js client.cjs aimem-admin.js aimem-llm-bridge.js plugin_runtime.py sync_receipt.py embedding_runtime.py cordis.patch.yml icon.svg README.md
 ```
 
 4. 安装 Python 依赖（必须 `mcp<2`，v2 已把 FastMCP 改名）：
@@ -102,7 +102,7 @@ Copy-Item bge-small-zh-v1.5-q8_0.gguf embed/
 
    把 `licenses/PROVENANCE.md`、`LICENSE-LLAMA.CPP.txt`、`LICENSE-BGE.txt`、`LICENSE-MSVC-RUNTIME.txt`、`LLVM-OpenMP-LICENSE.txt` 一并放入；`package.json` 的 `files` 必须含 `embed` 和 `licenses`。
 
-6. 版本改为 `0.1.24`，`npm pack` 后用 Harness Python 冒烟：
+6. 版本改为 `0.1.25`（同时改 `src/aimem/__init__.py` 的 `__version__`），`npm pack` 后用 Harness Python 冒烟：
 
 ```powershell
 # status.bundled_bge 应为 true；sync_now 的 vector_index_ready 应为 true

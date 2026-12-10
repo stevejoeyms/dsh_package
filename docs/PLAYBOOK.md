@@ -203,3 +203,14 @@ Get-FileHash .\DSH-Portable-1.0.2-win-x64.zip -Algorithm SHA256
 - **版本号在三个地方对齐**：`src/aimem/__init__.py` 的 `__version__`、`dsh-plugin/package.json` 的 `version`、以及打包目录名 `pack-aimem-<ver>`；`build_release.py` 会断言前两者相等，但分发包是用 `pack` 目录重组出来的，别只跑 `npm pack`。
 - **打包树 e2e 比单测更能定位集成问题**：`e2e_llm_bridge.py` 用假桥 + MCP stdio 跑完整 `sync_now`，一眼看出提示词两次调用、模型标签、重放零调用；比在 UI 里点一遍快，也不花钱。
 - **背景副作用会偷走测试数据**：MCP 启动时的 passive/idle 同步会先消费 fixture，导致 `sync_now` 返回 `busy` 或 `no_change` 却没有 llm 段。测试里用 `AIMEM_PASSIVE_SYNC_INTERVAL_HOURS=0`、`AIMEM_IDLE_SYNC_SECONDS=0` 关掉，再显式调用。
+
+## 14. 1.0.5 / aimem 0.1.25 模型目录与通用提示词（2026-12-10）
+
+- **“跟随全局默认”不是“可配置”**：0.1.24 把模型绑到 DSH 当前选择，用户换消化模型就得改 DSH 全局设置，面板也说不清实际用哪个。宿主的目录本来就是公开服务：`ctx.llm.listProviders()` + `listModels(provider)`，把它列出来、让用户选，才是“可配置但不用配凭据”。
+- **目录要单独动作 + 缓存 + 单 provider 降级**：账号态 provider 的 `listModels` 可能走网络，不能挂在 status 上；60 s TTL、5 s 单 provider 超时、失败标 `error` 保留其余 provider，面板首屏不被目录阻塞。
+- **pin 只存路由名**：`llm.provider` + `llm.model` 两个字符串，请求时随 `/chat` body 下发；格式非法回 `invalid_model`，不要静默回落——否则“以为换了模型其实没换”。不校验目录成员（核心路由本来就接受未列出的 id）。
+- **跟随模式的标签要用“最近一次响应”**：进程启动时的 env 默认值会过期（DSH 中途换模型），所以 `_LIVE` 记录响应里的实际 route；只有 pin 才随请求下发，跟随模式让宿主每次实时解析。
+- **面板下拉的兜底**：pin 不在当前目录时仍要显示并可选（标“不在当前列表”），否则用户改配置会被静默丢弃；`select` 的 value 用 `provider|model`，保存时拆成结构化 pin。
+- **提示词别写业务现场**：客户名、上线日期、写死 09:00、`$python ... outlook select` 这种不存在的命令，换个人就全错。通用写法只保留工具真有的参数和真实约束（回填起点只能本机设置、每次推进一天）。
+- **e2e 要覆盖 pin 与跟随两条路**：同一个假桥先后收到 `model:null`（跟随，宿主默认）和 `model:{provider,model}`（pin），证据标签分别落成两条；只测一条会漏掉 `resolve()` 的缓存和随请求下发逻辑。
+- **盲评审抓到的三个真问题**（都已修）：① 目录缓存 `refresh` 时若已有 in-flight 请求，会返回并续命旧快照——加 generation；② 目录里能点选的 id 必须能通过保存与 `/chat` 的同一套形状校验，否则“看着能选、保存却失败”；③ pin 的响应不能写进跟随模式的 `_LIVE`，否则清除 pin 后第一批仍按旧路由算哈希。
