@@ -8,10 +8,12 @@
 | --- | --- | --- | --- | --- |
 | ds_plugin | P1 | npm 包缺少 contracts；client 依赖 staging 拼接；skills 不在包内 | 运行 stage-meeting-bundle.mjs 后打包；setup 单独复制 skills | [ds_plugin](plugin-issues/ds_plugin.md) |
 | ds_analysis | P0 | cordis patch 格式错误；工具 API 过期；Python/engine 不自定位 | 改 patch 数组、execute+output、vendor+自定位 Python | [ds_analysis](plugin-issues/ds_analysis.md) |
-| ds_aimem | P0 | npm 包缺 3 个文件导致插件无法激活；mcp 2.x 不兼容；BGE 资产缺失 | 补文件、生成 client.document-panel.js、固定 mcp<2、1.0.2 起随包 BGE | [ds_aimem](plugin-issues/ds_aimem.md) |
+| ds_aimem | P1 | 0.1.23 起文档面板移除、侧栏面板可加载；仍缺 engines.dsh、mcp 2.x 未约束、BGE/build-assets 不在上游仓库 | 0.1.23 移除 3 个面板文件并加 aimem-admin.js；固定 mcp<2；1.0.2 起随包 BGE | [ds_aimem](plugin-issues/ds_aimem.md) |
 | ds_playwright | P1 | 插件不携带运行时；playwrightme.json 绝对路径；UNLICENSED | 随包 Node+Playwright MCP；setup 写 descriptor | [ds_playwright](plugin-issues/ds_playwright.md) |
 
 > **1.0.2 隔离冒烟（2026-12-09）**：4 个 tgz 在独立 profile 安装成功；meeting 22 个 native 测试、data-expert 8/8 算子、aimem 10 个 MCP 工具、playwright 25 个浏览器工具。未发现新增阻断问题；已知 WARN/降级见各插件页与 [TEST-REPORT](../TEST-REPORT.md)。
+>
+> **1.0.3 / aimem 0.1.23（2026-12-10）**：/aimem-documents 移除，左侧「本地记忆」面板实测可见；初始化/增量两个入口均正确填入新对话草稿且不自动发送；aimem/admin 与 configure_llm 通过 Node+Python 校验。Node 11 通过 + 1 条件跳过，Python 24 项通过。ds_aimem 从 P0 降为 P1。
 
 ## 跨插件共性问题
 
@@ -26,6 +28,6 @@
 
 ## 优先级建议
 
-- 先修 **P0**：ds_analysis 的 patch/工具 API、ds_aimem 的缺文件与 mcp 版本。这两项会让插件在干净机器上“装了但不可用”。
+- 先修 **P0**：ds_analysis 的 patch/工具 API（ds_aimem 的缺文件已在 0.1.23 通过移除文档面板闭环；mcp 版本仍建议上游固定）。
 - 再修 **P1**：ds_plugin 的 contracts/skills、ds_playwright 的运行时供给与许可证。
 - 最后做 **P2**：engines.dsh、README 准确性、错误可见性、版本清单。

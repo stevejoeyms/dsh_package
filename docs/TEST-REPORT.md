@@ -4,8 +4,8 @@
 
 ## 最终产物
 
-- `DSH-Portable-1.0.2-win-x64.zip`（543,708,660 字节）
-- SHA256：`4287E9FCC6A2713CDFC64978E47ED1B9E3703E4D30C54B030F8E88F5D7E19AA6`
+- 1.0.3：`DSH-Portable-1.0.3-win-x64.zip`（543,352,943 字节），SHA256 `A22EC7B69D85C87336ECFDE6560DB29C6FF564C47E32277D6B8C58A405495F6A`
+- 1.0.2（历史）：`DSH-Portable-1.0.2-win-x64.zip`（543,708,660 字节），SHA256 `4287E9FCC6A2713CDFC64978E47ED1B9E3703E4D30C54B030F8E88F5D7E19AA6`
 
 ## 端到端结果
 
@@ -74,3 +74,13 @@
 未发现 1.0.2 阻断问题；上述 WARN/未授权/未下载均为测试环境或设计内行为。
 
 运行时模块来源见 [RUNTIME-NOTES.md](RUNTIME-NOTES.md)；四个插件的上游缺陷清单见 [PLUGIN-ISSUES.md](PLUGIN-ISSUES.md)。
+
+## 1.0.3 补充：AIMEM 0.1.23 侧栏面板（2026-12-10）
+
+- 变更记录：`ds_aimem/openspec/changes/aimem-sidebar-digest-panel`（proposal/design/tasks + dsh-plugin delta spec），`openspec validate --strict` 通过后归档。
+- 插件包：`local-aimem-memory-0.1.23.tgz`，77,036,786 字节，SHA-256 `7B50B34703C7A60309388EEBC6F6DDD84366637A847D49A6577DB34D48588C95`。
+- 隔离 profile 安装 0.1.23；左侧「本地记忆」面板实测可见，状态区显示 结论记忆 2 / 证据 2 / 向量 2/2 / 邮件未授权 / 冲突 0。
+- 「初始化消化」打开新对话并填入四组访谈问题与当前快照；「增量消化」填入 `sync_now(include_outlook=true)` 指令；两者都只填草稿，不自动发送。
+- `/aimem` 不再出现 `aimem-documents`；`@aimem` 补全仍正常。
+- Node：11 通过 + 1 条件跳过（打包树 runner 4/4）；Python：`test_plugin_runtime` 24 项通过。
+- 未覆盖：真实 Outlook 回填、LLM 抽取费用路径、真实账号会话。

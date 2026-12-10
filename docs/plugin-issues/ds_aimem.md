@@ -1,12 +1,12 @@
-# ds_aimem / @local/aimem-memory 0.1.19
+# ds_aimem / @local/aimem-memory 0.1.23
 
 验证环境：Windows x64、DSH Desktop 0.2.2-rc.5、Harness Python 3.12.14。
 
 ## 结论
 
-P0。npm 包缺少 3 个文件，插件在干净 profile 中**无法激活**；mcp 版本未约束，mcp 2.x 会直接 import 失败；本地 BGE 向量资产不在仓库里，上游默认包只能走字面/FTS/图谱（分发包 1.0.2 已自行补齐，见问题 4）。
+0.1.23 起为 P1（面板体验），不再是 P0：文档斜杠面板已移除，侧栏「本地记忆」面板可直接加载；mcp 版本未约束仍是上游风险；本地 BGE 资产不在仓库里，上游默认包只能走字面/FTS/图谱（分发包 1.0.2 起已自行补齐，见问题 4）。
 
-## 问题 1：npm files 漏了 3 个文件，插件 import 失败
+## 问题 1：npm files 漏了 3 个文件，插件 import 失败（0.1.23 已关闭）
 
 **现象**
 
@@ -65,7 +65,7 @@ Copy-Item document-panel.cjs client.document-panel.js -Force
 
 **分发包当前做法**
 
-已补齐 3 个文件，版本 0.1.20；修复后 MCP server 正常启动，status/tools 可用。
+0.1.20–0.1.22 补齐 3 个文件；0.1.23 不再 import 文档面板，删除 `document-panel-host.js` / `document-panel.cjs` / `client.document-panel.js`，改由 `aimem-admin.js` 提供面板 RPC，`files` 显式包含它。该问题关闭。
 
 **验收**
 
@@ -181,7 +181,7 @@ README 说“插件是 Windows 试点，本仓库提供源码，不是可直接�
 
 ## 分发包当前 workaround
 
-1. 补 document-panel-host.js、document-panel.cjs、client.document-panel.js，版本 0.1.20。
+1. 0.1.20–0.1.22 补 document-panel-host.js、document-panel.cjs、client.document-panel.js；0.1.23 改为移除文档面板，`files` 显式包含 `aimem-admin.js`。
 2. vendor 固定 mcp 1.30.0。
 3. 1.0.2 起随包 BGE 资产（llama.cpp b13099 + BGE GGUF + VC++ 运行库 + licenses）；早期 1.0.0/1.0.1 未打包。
 4. vendor 含 jieba、pywin32、zstandard、pypdf、pydantic/starlette/uvicorn/httpx 等。
@@ -190,7 +190,7 @@ README 说“插件是 Windows 试点，本仓库提供源码，不是可直接�
 
 ## 给维护者的最小 PR 清单
 
-- [ ] files 补齐 3 个面板文件 + prepack 生成 client.document-panel.js
+- [x] files 与 import 对齐（0.1.23：移除文档面板，加入 aimem-admin.js）
 - [ ] 固定 mcp<2（或适配 2.x）
 - [ ] 提供 build-assets 获取方式，保证 clone 可复现
 - [x] BGE 资产：分发包 1.0.2 已随包 + 哈希 + 许可（上游仓库仍建议提供 build-assets 脚本）
@@ -208,3 +208,27 @@ README 说“插件是 Windows 试点，本仓库提供源码，不是可直接�
 - 未授权 Outlook 时 `email_search`/`email_read` 返回 `disabled`，不连接邮箱。
 - docx/xlsx 预览分别返回 `paragraph:1` 和 `sheet:Sheet!A1`；`sync_now()` 返回 `embedding.status=ok`、`vector_index_ready=true`。
 - 未发现新增阻断问题；BGE 资产和许可已由分发包 1.0.2 补齐。
+## 0.1.23 侧栏面板改造（2026-12-10）
+
+**改动**
+
+- 删除 `/aimem-documents` 输入源、两个客户端 chunk 和文档 RPC host；`@aimem` 保留。
+- 新增左侧「本地记忆」入口（`sidebar.panellist` id=aimem）和主面板（`main` key=aimem）。
+- 面板状态区只读展示台账/证据/向量/邮件授权/上次同步/冲突；LLM 区可配置 provider/model/Base URL/Key/阈值/外发白名单。
+- 新增 `aimem/admin` 本人 RPC（`status` / `saveLlm`），Node 与 Python 双层校验；密钥不回传。
+- 新增 `configure_llm` MCP 工具，供「初始化消化」访谈在用户确认后写入模型配置。
+- 两个按钮只把指令填进新对话草稿，不自动发送；初始化是访谈，增量是直接执行，增量指令可直接作定时任务 prompt。
+
+**验证（Windows x64 + DSH 0.2.2-rc.5 + 隔离 profile）**
+
+- 0.1.23 tgz 77,036,786 B，SHA-256 `7B50B34703C7A60309388EEBC6F6DDD84366637A847D49A6577DB34D48588C95`；`dsh plugin add --offline --ignore-scripts` 成功。
+- 侧栏「本地记忆」可见；面板实测 结论记忆 2 / 证据 2 / 向量 2/2 / 邮件未授权 / 冲突 0。
+- 「初始化消化」打开新对话并填入四组问题与当前快照；「增量消化」填入 `sync_now(include_outlook=true)` 指令；两者均未自动发送。
+- `/aimem` 不再出现 `aimem-documents`；`@aimem` 补全仍正常。
+- Node 11 通过 + 1 条件跳过；Python `test_plugin_runtime` 24 项通过；OpenSpec `aimem-sidebar-digest-panel` strict 校验通过。
+
+**仍存在的上游问题**
+
+- build-assets 仍不在仓库，clone 无法复现 tgz（问题 3）。
+- package.json 仍缺 `engines.dsh`（问题 5）。
+- 真实 Outlook 回填与 LLM 抽取费用路径未在本轮验证。

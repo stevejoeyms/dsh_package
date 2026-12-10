@@ -28,14 +28,14 @@ $script = irm https://raw.githubusercontent.com/stevejoeyms/dsh_package/main/ins
 
 ### 方式 B：离线包（推荐内网/弱网）
 
-1. 打开 [Releases](https://github.com/stevejoeyms/dsh_package/releases/latest)，下载 `DSH-Portable-1.0.2-win-x64.zip` 与 `SHA256SUMS.txt`。
+1. 打开 [Releases](https://github.com/stevejoeyms/dsh_package/releases/latest)，下载 `DSH-Portable-1.0.3-win-x64.zip` 与 `SHA256SUMS.txt`。
 2. 校验：
    ```powershell
-   Get-FileHash .\DSH-Portable-1.0.2-win-x64.zip -Algorithm SHA256
+   Get-FileHash .\DSH-Portable-1.0.3-win-x64.zip -Algorithm SHA256
    ```
 3. 全部解压到一个可写目录（可以有空格/中文）。若资源管理器提示路径过长，改用：
    ```powershell
-   tar -xf .\DSH-Portable-1.0.2-win-x64.zip -C 'D:\DSH-Portable'
+   tar -xf .\DSH-Portable-1.0.3-win-x64.zip -C 'D:\DSH-Portable'
    ```
    （在线安装器内部已使用 `tar`，不受此影响。）
 4. 双击 `setup.cmd`，等它离线装完 4 个插件。
@@ -50,7 +50,7 @@ $script = irm https://raw.githubusercontent.com/stevejoeyms/dsh_package/main/ins
 | DeepSeek Harness Desktop | 0.2.2-rc.5 | 便携化补丁；自带 Python/Node/pnpm |
 | dsh-meeting-workspace | 0.2.8 | 会议助手：录音、转写、纪要、待办、悬浮胶囊 |
 | @local/data-expert | 0.1.2 | BA/DA 确定性分析：ingest / calc / gate / render |
-| @local/aimem-memory | 0.1.22 | 本地记忆：SQLite 台账、原文证据、图谱、本地 BGE 语义召回、可选 Outlook |
+| @local/aimem-memory | 0.1.23 | 本地记忆：左侧面板配置模型、一键初始化/增量消化；SQLite 台账、原文证据、图谱、本地 BGE 语义召回、可选 Outlook |
 | @local/playwrightme-connection | 0.1.6 | Edge/Chrome 扩展模式 MCP + 侧栏「浏览器连接」 |
 
 另含 9 个技能：`meeting-*` × 6、`ba-da-*` × 2、`team-browser-workflow` × 1。
@@ -93,7 +93,7 @@ AIMEM_HOME=<包>\home\aimem
 为了让 4 个插件在干净机器上真正可用，分发包对插件包做了最小修复（详见 [docs/TEST-REPORT.md](docs/TEST-REPORT.md)）：
 
 - `@local/data-expert`：`cordis.patch.yml` 改为 DSH 0.2.2-rc.5 要求的顶层数组；工具注册改用 `execute` + `output { schema, render }`；引擎与 Python 依赖随包，自动使用 Harness 自带 Python。
-- `@local/aimem-memory`：补齐 `document-panel-host.js` 和 `client.document-panel.js`，否则插件无法激活；MCP 固定为 `mcp<2` 兼容 v1 API；1.0.2 起随包 llama.cpp CPU 服务、512 维 BGE GGUF 与 VC++ 运行库，语义召回不再降级。
+- `@local/aimem-memory`：0.1.23 移除 `/aimem-documents` 文档面板与 3 个相关文件，改为左侧「本地记忆」面板 + `aimem-admin.js`；MCP 固定为 `mcp<2` 兼容 v1 API；1.0.2 起随包 llama.cpp CPU 服务、512 维 BGE GGUF 与 VC++ 运行库，语义召回不再降级。
 - `dsh-meeting-workspace`：使用仓库提供的 staging 脚本生成 bundle（含 contracts）。
 - `@local/playwrightme-connection`：随包写出 `home\playwrightme.json`，指向内置 Node + Playwright MCP。
 
@@ -107,6 +107,7 @@ AIMEM_HOME=<包>\home\aimem
 - 含空格与中文的安装路径验证通过。
 - 1.0.1 覆盖补充：AIMEM 文档面板的 python-docx/openpyxl/lxml/pypdf 已随包（Word/Excel 预览实测）；data-expert 的 pywin32 已随包。
 - 1.0.2 覆盖补充：AIMEM 本地 BGE 已随包（llama.cpp CPU `llama-server` + 512 维 `bge-small-zh-v1.5-q8_0.gguf`）；干净安装后 `status.bundled_bge=true`、`sync_now().embedding.status=ok`、`vector_index_ready=true`，`recall` 实测命中 `match=semantic`。
+- 1.0.3 覆盖补充：AIMEM 0.1.23 左侧「本地记忆」面板实测可见；「初始化消化」填入四组访谈问题，「增量消化」填入 `sync_now(include_outlook=true)` 指令，均不自动发送；`/aimem` 不再出现文档面板，`@aimem` 正常。
 
 未覆盖：真实模型对话、会议真机录音、Playwright 扩展 Token 连接真实浏览器、无 VC++ 运行库的全新 Windows 镜像、data-expert 的可选 pyarrow/matplotlib。
 

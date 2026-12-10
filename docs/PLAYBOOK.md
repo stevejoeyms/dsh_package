@@ -182,3 +182,14 @@ Get-FileHash .\DSH-Portable-1.0.2-win-x64.zip -Algorithm SHA256
 - **playwright**：`cli.js --extension --browser <msedge|chrome>` 启动后发 MCP `initialize`/`tools/list`，无 Token 也能拿到 25 个工具；真实的浏览器连接/SSO 仍需扩展和 Token，不能只看 tools/list 就宣称“浏览器可用”。
 - **预期内现象**：meeting ASR `unprepared`（模型未下载）、data-expert G3 的 matched-days WARN、aimem 图谱 sync 前为空、未授权邮件工具 `disabled`、playwright 无扩展 Token。把这些写进报告，避免下一轮重复“排障”。
 - 结论：1.0.2 隔离冒烟未发现新增阻断问题；真实录音、真实模型对话、真实 Edge/Chrome 扩展与 SSO 仍需目标环境验收。
+
+## 12. 1.0.3 / aimem 0.1.23 侧栏面板经验（2026-12-10）
+
+- **客户端插件只能 require 种子表**：`react`、`react/jsx-runtime`、`@deepseek-ai/cordis`、`zod`、`@deepseek-ai/dsh-client-store`、slots、primitives、dockkit 等。`htm` 不在表里，`require('htm')` 会让 `apply()` 直接抛错，两个 slot 都不注册，界面表现为“插件没装上”。面板一律用 `React.createElement`。
+- **验证方法要模拟真实 require**：用 `vm.runInNewContext` 加载 `client.cjs`，注入一个只认 `react`、其余一律抛错的 `require`，再断言 `apply()` 注册了 `sidebar.panellist` + `main`。自己把依赖造齐的桩会掩盖漂移。
+- **slot 形状照抄官方**：`sidebar.panellist` 用 `{name,id,order,locale,label}`，`main` 用 `{name,key,locale,inject}`；`inject` 返回面板要用的 API。官方 `dsh-client-ui-schedule` 是最接近的参照。
+- **RPC 服务沿用被删的 documentService 写法**：`TypertRemoteService` + `namespace:'aimem'` + `Remote(proto.admin,{kind:'method',name:'admin'})`，客户端端点就是 `aimem/admin`；`reply.value` 是 `{ok,result}`。
+- **别在 `startSession()` 后同步读 mainReference**：它返回 void，内部 `openWorkspace(...).catch()` 是异步的。0.1.23 选择只预填草稿、不自动发送，既避开时序，也让用户在发送前审阅。
+- **真实 UI 可以不用手工点**：用 `--remote-debugging-port=9333` 启动便携副本，Playwright `connectOverCDP`，点侧栏「本地记忆」，读 `[contenteditable=true]` 的 `innerText` 断言 prompt 已填入；再键入 `/aimem` 断言没有 `aimem-documents`。截图可能因动画/字体超时，DOM 文本已足够作为证据。
+- **OpenSpec 闭环**：`openspec new change` → proposal/design/tasks + `specs/dsh-plugin/spec.md` → `validate --strict` → 实现与测试 → 把验证记录写进 tasks.md → 归档。归档后 `openspec validate --all --strict` 再跑一遍。
+- **循环依赖的版本字段**：ZIP 里的 `VERSION.json` 不能可靠记录 ZIP 自身的 SHA256（写入即改变哈希）。发布以外部 `SHA256SUMS.txt` 和 GitHub API digest 为准。
