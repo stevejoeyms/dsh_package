@@ -193,3 +193,13 @@ Get-FileHash .\DSH-Portable-1.0.2-win-x64.zip -Algorithm SHA256
 - **真实 UI 可以不用手工点**：用 `--remote-debugging-port=9333` 启动便携副本，Playwright `connectOverCDP`，点侧栏「本地记忆」，读 `[contenteditable=true]` 的 `innerText` 断言 prompt 已填入；再键入 `/aimem` 断言没有 `aimem-documents`。截图可能因动画/字体超时，DOM 文本已足够作为证据。
 - **OpenSpec 闭环**：`openspec new change` → proposal/design/tasks + `specs/dsh-plugin/spec.md` → `validate --strict` → 实现与测试 → 把验证记录写进 tasks.md → 归档。归档后 `openspec validate --all --strict` 再跑一遍。
 - **循环依赖的版本字段**：ZIP 里的 `VERSION.json` 不能可靠记录 ZIP 自身的 SHA256（写入即改变哈希）。发布以外部 `SHA256SUMS.txt` 和 GitHub API digest 为准。
+
+## 13. 1.0.4 / aimem 0.1.24 模型绑定经验（2026-12-10）
+
+- **先看宿主有没有这个能力，再决定要不要配凭据**：DSH 默认 provider `deepseek-account` 是 OAuth 账号态（`x-dsh-auth-token`、动态模型目录、`ACCOUNT_QUOTA_EXCEEDED`），任何“让用户填 Base URL + Key”的设计在这里都是死路。宿主已有 `ctx.llm` + `ctx.get('agentDefaultModel').currentSelection()`，转调它比复制一套鉴权简单得多。
+- **插件→子进程的模型调用可以用回环桥**：MCP 的 stdio 已被协议占用，另起管道要改 `dsh-mcp-client`；127.0.0.1 随机端口 + 每进程 32 字节随机 token 是成本最低、又能审计的方案。token 只经 spawn env 传给子进程，不落盘、不进 status。
+- **桥服务要按“不可信输入”对待**：只接受回环来源、bearer token、固定路径、body 上限、并发上限、请求超时，错误一律返回结构化 code 而不是抛栈；`ctx.get()` 缺失走 `no_llm_service`/`no_model_selected`，让上游降级。
+- **复用官方辅助函数比自己拼消息稳**：`createUserMessage` + `BlockAssembler` 来自 `@deepseek-ai/dsh-llm`，与 `dsh-session-title-llm` 的用法一致；`prepareCall` 的 `stream(options)` 会校验 `callConfigEquals`，所以 `options` 必须 `{...call.config, messages, system, signal}`。
+- **版本号在三个地方对齐**：`src/aimem/__init__.py` 的 `__version__`、`dsh-plugin/package.json` 的 `version`、以及打包目录名 `pack-aimem-<ver>`；`build_release.py` 会断言前两者相等，但分发包是用 `pack` 目录重组出来的，别只跑 `npm pack`。
+- **打包树 e2e 比单测更能定位集成问题**：`e2e_llm_bridge.py` 用假桥 + MCP stdio 跑完整 `sync_now`，一眼看出提示词两次调用、模型标签、重放零调用；比在 UI 里点一遍快，也不花钱。
+- **背景副作用会偷走测试数据**：MCP 启动时的 passive/idle 同步会先消费 fixture，导致 `sync_now` 返回 `busy` 或 `no_change` 却没有 llm 段。测试里用 `AIMEM_PASSIVE_SYNC_INTERVAL_HOURS=0`、`AIMEM_IDLE_SYNC_SECONDS=0` 关掉，再显式调用。

@@ -14,6 +14,8 @@
 > **1.0.2 隔离冒烟（2026-12-09）**：4 个 tgz 在独立 profile 安装成功；meeting 22 个 native 测试、data-expert 8/8 算子、aimem 10 个 MCP 工具、playwright 25 个浏览器工具。未发现新增阻断问题；已知 WARN/降级见各插件页与 [TEST-REPORT](../TEST-REPORT.md)。
 >
 > **1.0.3 / aimem 0.1.23（2026-12-10）**：/aimem-documents 移除，左侧「本地记忆」面板实测可见；初始化/增量两个入口均正确填入新对话草稿且不自动发送；aimem/admin 与 configure_llm 通过 Node+Python 校验。Node 11 通过 + 1 条件跳过，Python 24 项通过。ds_aimem 从 P0 降为 P1。
+>
+> **1.0.4 / aimem 0.1.24（2026-12-10）**：消化改用 DSH 当前模型，面板不再有 provider / 模型 / Base URL / API Key 输入，改用宿主 `ctx.llm`（本地回环桥 + 每进程 token）。Node 18 项、Python 30+208 项、打包树 e2e（`e2e_llm_bridge.py`）通过；这类“第二份模型配置”问题建议作为跨插件检查项。
 
 ## 跨插件共性问题
 

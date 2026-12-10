@@ -232,3 +232,12 @@ README 说“插件是 Windows 试点，本仓库提供源码，不是可直接�
 - build-assets 仍不在仓库，clone 无法复现 tgz（问题 3）。
 - package.json 仍缺 `engines.dsh`（问题 5）。
 - 真实 Outlook 回填与 LLM 抽取费用路径未在本轮验证。
+
+## 0.1.24 模型绑定改造（2026-12-10）
+
+- **问题**：面板让用户单独配 provider / 模型 / Base URL / API Key，等于维护第二份模型设置。更关键的是默认 provider `deepseek-account` 走 OAuth 账号态（`x-dsh-auth-token` 头、动态模型目录、版本/配额门控），Python 的 OpenAI 兼容直连**根本连不上**，这套配置在默认环境里是死路。
+- **改法**：新增 `dsh-plugin/aimem-llm-bridge.js`。插件在宿主进程里起 127.0.0.1 随机端口 + 32 字节随机 token 的桥；Python 侧 `aimem.llm.chat` 改为 POST `/chat`，宿主用 `ctx.llm.prepareCall(...)` + `BlockAssembler` 调 `agentDefaultModel.currentSelection()` 选中的模型。鉴权、路由、重试、配额都在 DSH 侧，aimem 不再持有任何凭据。
+- **配置面收敛**：`llm` 只剩 `enabled` / `allowed_sources` / `timeout_s` 等偏好；`admin_set_llm` 只接受三字段并在同一次原子写里清除历史 `provider/model/base_url/api_key`；`configure_llm` 去掉 provider/model；`sync_now` 去掉 per-call 覆盖。
+- **降级**：无 `ctx.llm` → `no_llm_service`；未选模型 → `no_model_selected`；桥不可达 → `bridge_unavailable`；都只让 `llm.status=disabled`，规则与向量照常。
+- **测试**：Node 18 项（新增 `aimem-llm-bridge.test.cjs` 6 项：token、非回环、无模型、无服务、空请求、env 不携带凭据）；Python 30 + 208 项；打包树 `e2e_llm_bridge.py` 证明两类提示词各一次调用、证据标签 `llm:deepseek-account/deepseek-flash`、重放 0 调用。
+- **教训**：面板上的“可选模型”如果和宿主已有模型选择重叠，迟早变成第二份真相；先确认宿主有没有该能力（`ctx.llm`），再决定是解析凭据还是直接转调。

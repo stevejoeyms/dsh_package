@@ -84,3 +84,14 @@
 - `/aimem` 不再出现 `aimem-documents`；`@aimem` 补全仍正常。
 - Node：11 通过 + 1 条件跳过（打包树 runner 4/4）；Python：`test_plugin_runtime` 24 项通过。
 - 未覆盖：真实 Outlook 回填、LLM 抽取费用路径、真实账号会话。
+
+## 1.0.4 补充：AIMEM 0.1.24 改用 DSH 当前模型（2026-12-10）
+
+- 变更记录：`ds_aimem/openspec/changes/aimem-dsh-model-binding`，`validate --all --strict` 通过后归档；主规格新增「DSH Model Binding」、以「Owner-Only Digest Preferences」替换原 LLM 配置要求、更新「Guided LLM Tool」。
+- 插件包：`local-aimem-memory-0.1.24.tgz`，78,864,506 字节，SHA-256 `A09175748B98F5654FAD0E2DC9798D6B0A392777C231CFCEDEA9F82CCB8724F7`。
+- 面板不再有 provider / 模型 / Base URL / API Key 输入，只读显示 `deepseek-account / deepseek-flash`；`saveLlm` 只接受 `enabled`/`allowed_sources`/`threshold`，带模型字段返回 `invalid_request`；旧配置字段在保存时被清除。
+- 宿主桥（`aimem-llm-bridge.js`）：6 项单测覆盖 token 校验、无模型、无 `ctx.llm`、空请求、关闭后拒连、env 不携带凭据。
+- 打包树 e2e `e2e_llm_bridge.py`：打包运行时 → 假桥 → 台账，两类提示词各一次调用，证据标签 `llm:deepseek-account/deepseek-flash`，二次同步 0 次模型调用，`config.json` 只剩消化偏好。
+- Node：`client.test.cjs` + `aimem-admin.test.cjs` + `aimem-llm-bridge.test.cjs` + `index.test.mjs` 共 18 项通过（打包树 admin runner 4/4）；Python：`test_plugin_runtime` 30 项、`src/aimem/tests` 208 项通过（3 跳过）。
+- 产物：`DSH-Portable-1.0.4-win-x64.zip`（545,137,863 字节），SHA256 `BC013379FCDA223457106E713AF7CDF2DDD6539F2CBC175E5E2DD5113D18787A`。
+- 未覆盖：真实签名账号下的模型调用（本轮只用假桥验证协议与落账）、真实 Outlook 回填、LLM 费用路径。

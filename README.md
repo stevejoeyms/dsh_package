@@ -28,10 +28,10 @@ $script = irm https://raw.githubusercontent.com/stevejoeyms/dsh_package/main/ins
 
 ### 方式 B：离线包（推荐内网/弱网）
 
-1. 打开 [Releases](https://github.com/stevejoeyms/dsh_package/releases/latest)，下载 `DSH-Portable-1.0.3-win-x64.zip` 与 `SHA256SUMS.txt`。
+1. 打开 [Releases](https://github.com/stevejoeyms/dsh_package/releases/latest)，下载 `DSH-Portable-1.0.4-win-x64.zip` 与 `SHA256SUMS.txt`。
 2. 校验：
    ```powershell
-   Get-FileHash .\DSH-Portable-1.0.3-win-x64.zip -Algorithm SHA256
+   Get-FileHash .\DSH-Portable-1.0.4-win-x64.zip -Algorithm SHA256
    ```
 3. 全部解压到一个可写目录（可以有空格/中文）。若资源管理器提示路径过长，改用：
    ```powershell
