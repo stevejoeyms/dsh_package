@@ -103,7 +103,9 @@ pwsh -File scripts/verify-package.ps1 -ZipPath 'C:\dshpkg\DSH-Portable-1.0.6-win
 
 检查项（全部 PASS 才算过）：单一根目录、`setup.ps1` / `VERSION.json` / `app.asar` 存在、`plugins/` 恰好 4 个 tgz 且四家齐全、`packageVersion` 与期望一致、`plugins["@local/aimem-memory"]` 与 aimem tgz 文件名声一致、`releaseAsset` 与 zip 文件名一致、`setup.ps1` 引用全部 4 个 tgz、`SHA256SUMS.txt` 与实测哈希一致。附带输出 `entries` / `zipBytes` / `sha256` 三个实测值，可直接抄进文档。
 
-> 注：脚本内部用 `exit 1` 表示失败，单独运行没问题；被其他脚本调用时注意它会结束当前 pwsh 进程。
+> 注 1：脚本内部用 `exit 1` 表示失败，单独运行没问题；被其他脚本调用时注意它会结束当前 pwsh 进程。
+>
+> 注 2：若环境执行策略拦截 `.ps1`，改用 `$sb = [scriptblock]::Create((Get-Content -Raw scripts/verify-package.ps1)); & $sb -ZipPath <zip> -ExpectedVersion 1.0.x`。`build-package.ps1` 同理。
 
 ## 9. 关联文档
 
