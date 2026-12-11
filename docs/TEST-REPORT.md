@@ -108,3 +108,13 @@
 - 打包树 e2e `e2e_llm_bridge.py`：4 次桥调用（2 次带 pin），证据标签两种（`llm:deepseek-account/deepseek-flash`、`llm:zai-coding-cn/glm-5.3`），无变化重放 0 次模型调用，`config.json` 的 `llm` 键为 `allowed_sources/enabled/model/provider/timeout_s`。
 - 产物：`DSH-Portable-1.0.5-win-x64.zip`（546,093,943 字节，8,913 个文件），SHA256 `094767BF911892AE1DD2A400D17DAF3DD185286CED2CB7A60827994D52B36C8B`。
 - 未覆盖：真实签名账号下的模型目录与模型调用（本轮用假宿主目录与假桥）、真实 Outlook 回填、1.0.5 便携包实机 UI 截图。
+
+## 0.1.26 补充：AIMEM 移除晋级阈值 + 同步收尾晋级（2026-12-11）
+
+- 变更记录：`ds_aimem/openspec/changes/aimem-promote-llm-facts`，`validate --all --strict` 通过后归档。主规格：MODIFIED「Owner-Only Digest Preferences」，ADDED「Sync-End Fact Promotion」。
+- 插件包：`local-aimem-memory-0.1.26.tgz`，79,823,029 字节，SHA-256 `B08551908CB6C2B5089FE521449E0C3318D51054FAC54B27B63B6C1F2BE1FB5E`。
+- 面板 / RPC：删除「自动晋级阈值」输入与校验；`saveLlm` 只接受 `enabled`/`allowed_sources`/`model`，带 `threshold` 回 `invalid_request`；status 的 `llm` 不再含 threshold；MCP `configure_llm` schema 去掉 `auto_promote_threshold`，不写配置键。
+- 核心：`Config.auto_promote_threshold` 保留默认 0（仅核心/CLI）；`scheduler.py` 新增 `promote_llm_candidates()`，`sync()` 收尾把 `llm:*` 且 `confidence>=0.9` 的候选置 active，幂等、可补历史、不复活 rejected/retracted、不动非 LLM 候选；`digest()` 复用 `LLM_AUTO_PROMOTE`。
+- 实测：真实 DSH 插件运行时下 `sync_now` 正常；真模型抽 3 条（0.95/0.95/0.9）一次 `sync` 后全部 active 并可 `search(status=active)` 命中；隔离安装测试 0.95 晋级、0.5 留候选、规则候选不动。
+- Node：`client.test.cjs` 9 项 + `aimem-llm-bridge.test.cjs` 12 项 + `aimem-admin.test.cjs` 5 项（+1 条件跳过）+ `index.test.mjs` = 27 通过；Python：`test_plugin_runtime` 37 项、`src/aimem/tests` 210 项通过（3 跳过）。
+- 未覆盖：便携包 1.0.5 未包含 0.1.26（仍为 0.1.25），1.0.6 打包与实机 UI 待下一轮；真实 Outlook 回填未在本轮验证。

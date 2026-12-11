@@ -214,3 +214,12 @@ Get-FileHash .\DSH-Portable-1.0.2-win-x64.zip -Algorithm SHA256
 - **提示词别写业务现场**：客户名、上线日期、写死 09:00、`$python ... outlook select` 这种不存在的命令，换个人就全错。通用写法只保留工具真有的参数和真实约束（回填起点只能本机设置、每次推进一天）。
 - **e2e 要覆盖 pin 与跟随两条路**：同一个假桥先后收到 `model:null`（跟随，宿主默认）和 `model:{provider,model}`（pin），证据标签分别落成两条；只测一条会漏掉 `resolve()` 的缓存和随请求下发逻辑。
 - **盲评审抓到的三个真问题**（都已修）：① 目录缓存 `refresh` 时若已有 in-flight 请求，会返回并续命旧快照——加 generation；② 目录里能点选的 id 必须能通过保存与 `/chat` 的同一套形状校验，否则“看着能选、保存却失败”；③ pin 的响应不能写进跟随模式的 `_LIVE`，否则清除 pin 后第一批仍按旧路由算哈希。
+## 15. aimem 0.1.26 阈值移除与同步收尾晋级（2026-12-11）
+
+- **阈值只有在闭环里才有意义**：面板曾暴露「自动晋级阈值」（默认 0），但插件路径从不跑 `digest()`，也没有复核 UI。调高它唯一的实际效果是把规则事实留成永久候选——用户既看不到、也不会去改。默认 0 的旋钮直接删掉，值留在配置文件给 CLI 用。
+- **写候选必须有晋级路径**：`llm_extract` 一直写 `candidate`，`recall` 只读 active，而插件不调 `digest()`——结果模型抽出的事实从未可用。晋级要放在每次 `sync()` 的收尾，而不是指望某个很少被调用的维护命令。
+- **晋级更新要写死边界**：只动 `source_type LIKE 'llm:%'`、`status='candidate'`、`confidence >= 0.9`；不复活 `rejected`/`retracted`，不动规则/邮件/文档候选。幂等（重复跑 0 行）、补历史、`valid_from` 为 NULL 时补当前时间。
+- **同一轮里新插入的事实也要覆盖**：先跑 LLM 池、commit，再统一晋级，这样本轮新候选也能生效；测试里在 sync 进行中插一条 0.95 候选来锁住顺序。
+- **删字段要三层一起删**：面板、`aimem/admin` 白名单、MCP schema。FastMCP 对未知 kwargs 是静默丢弃，所以「传了会被拒」不成立——规格里要写「schema 无该参数、不写配置键」，并加 schema 断言。
+- **Windows 上换插件包会遇文件锁**：运行中的 MCP Python 子进程锁住 `vendor`，`pnpm add` 会 EPERM 并留下半装目录。先停子进程（宿主会自动拉起新版本），再删残留 `aimem-memory_tmp_*` 后重装。
+

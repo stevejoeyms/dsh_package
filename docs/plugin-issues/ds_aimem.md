@@ -252,3 +252,21 @@ README 说“插件是 Windows 试点，本仓库提供源码，不是可直接�
 - **一致性**：pin 只存路由名，不存端点/密钥；跟随模式不随请求下发 model，DSH 中途换模型下一次就生效；证据标签用响应里的实际 `provider/model`。
 - **测试**：Node 27 项（桥 12 / 面板 9 / admin 5 / index 1）+ 打包树 runner 6/6；Python 36 + 208 项；打包树 e2e 4 次桥调用（2 次带 pin），两种证据标签并存，重放 0 调用。
 - **教训**：把“选择”与“凭据”分开——目录读宿主、只存路由名；“跟随全局默认”可以作为首项，但不能是唯一选项。
+
+## 0.1.26 移除晋级阈值 + 同步收尾晋级（2026-12-11）
+
+- **问题（两件事，第二件更严重）**：
+  1. 面板上的「自动晋级阈值」是没人会调的第二个旋钮，默认值从首个版本起一直是 `0.0`（写入即生效）。把它调高不会让模型事实更安全，只会让规则事实停在候选，而插件从不跑 `digest()`，也没有任何复核界面。
+  2. 模型抽出的 `llm:*` 事实永远按 `candidate` 写入，而 `recall` 只读 active；插件路径又不调用 `digest()`，所以「置信度 ≥0.9 自动晋级」在实际使用中从未发生——模型抽出的事实永远不可召回，用户以为记了、其实查不到。
+- **改法**：
+  - 面板删除阈值输入、保存校验与 `threshold` 字段；`aimem/admin` 的 `saveLlm` 白名单只留 `enabled`/`allowed_sources`/`model`，带 `threshold` 回 `invalid_request`；status 不再返回 `llm.threshold`；MCP `configure_llm` 的 schema 去掉 `auto_promote_threshold`（传入会被 FastMCP 丢弃，不写配置键）。
+  - `Config.auto_promote_threshold` 保留，默认 `0`，仅核心/CLI 可见；面板保存不覆盖 `config.json` 里已有的值。
+  - `scheduler.sync()` 收尾新增 `promote_llm_candidates()`：每次同步把 `llm:*` 且 `confidence >= 0.9` 的候选置为 active；幂等、可补升级前遗留的候选，不复活 `rejected`/`retracted`，不动规则/邮件/文档候选。`digest()` 复用同一常量 `LLM_AUTO_PROMOTE = 0.9`，避免两处漂移。
+- **验证**（真实 DSH 插件运行时 + 隔离台账）：
+  - 安装 0.1.26 后宿主自动重启 MCP 子进程；`sync_now` 正常，status 的 `llm` 不再含 threshold。
+  - 真模型（`deepseek-account/deepseek-flash`）抽 3 条（0.95 / 0.95 / 0.9），一次 `sync` 后全部 active，`store.search(status="active")` 命中。
+  - 单测覆盖：0.9 边界晋级、0.89/0.5 留候选、rejected/retracted 不复活、非 LLM 的 0.99 候选不动、同一轮新抽出的事实也能晋级、重复 sync 晋级 0 行。
+- **测试**：Node 27 项通过（+1 条件跳过）、`test_plugin_runtime` 37 项、`src/aimem/tests` 210 项通过（3 跳过）；OpenSpec 变更 `aimem-promote-llm-facts` 通过 `validate --all --strict` 并归档。
+- **产物**：`local-aimem-memory-0.1.26.tgz`，79,823,029 字节，SHA-256 `B08551908CB6C2B5089FE521449E0C3318D51054FAC54B27B63B6C1F2BE1FB5E`。便携包 1.0.5 仍含 0.1.25，0.1.26 随 1.0.6 再打包。
+- **教训**：置信度阈值只有在「写候选 → 复核/晋级」是闭环时才有意义；只写候选、没有晋级路径，等于把事实静默丢掉。默认值为 0 的阈值也不要再做成 UI 旋钮。
+

@@ -55,6 +55,8 @@ $script = irm https://raw.githubusercontent.com/stevejoeyms/dsh_package/main/ins
 
 另含 9 个技能：`meeting-*` × 6、`ba-da-*` × 2、`team-browser-workflow` × 1。
 
+> aimem 0.1.26（2026-12-11）已发布：移除晋级阈值、模型抽取的事实改在同步收尾自动生效；本包 1.0.5 仍带 0.1.25，待 1.0.6 更新。
+
 ## 目录与数据
 
 ```
