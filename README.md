@@ -124,6 +124,7 @@ AIMEM_HOME=<包>\home\aimem
   - [ds_aimem](docs/plugin-issues/ds_aimem.md)
   - [ds_playwright](docs/plugin-issues/ds_playwright.md)
 - [docs/RUNTIME-NOTES.md](docs/RUNTIME-NOTES.md)：Python/module 来源、AIMEM BGE 状态、Playwright 运行时。
+- [docs/aimem-0.1.26-review/README.md](docs/aimem-0.1.26-review/README.md)：0.1.26 之后那层未入库改动（质量分裁决、脱敏、邮件回填、运行时新鲜度）的差异总账与评审底稿。
 
 ## 安全与隐私
 

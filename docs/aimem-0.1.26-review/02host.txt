@@ -1,0 +1,2014 @@
+# PART 1 — unified diff (old 0.1.23 -> FINAL current), host/UI layer
+# Diffs are LF-normalized and always end with a newline; per-file EOL metadata specifies exact target bytes.
+
+====================================================================================================
+### FILE: package.json
+====================================================================================================
+# EOL: old=LF new=LF; old_final_newline=False new_final_newline=True
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@local/aimem-memory",
+-  "version": "0.1.23",
++  "version": "0.1.26",
+   "private": true,
+   "type": "module",
+   "license": "MIT",
+@@ -14,6 +14,8 @@
+   "files": [
+     "index.js",
+     "client.cjs",
++    "aimem-admin.js",
++    "aimem-llm-bridge.js",
+     "plugin_runtime.py",
+     "sync_receipt.py",
+     "embedding_runtime.py",
+@@ -24,11 +26,11 @@
+     "vendor",
+     "embed",
+     "licenses",
+-    "THIRD-PARTY.md",
+-    "document-panel-host.js"
++    "THIRD-PARTY.md"
+   ],
+   "devDependencies": {
+-    "jsdom": "^29.0.0"
++    "react": "^18.3.1",
++    "react-test-renderer": "^18.3.1"
+   },
+   "dsh": {
+     "bundle": {
+@@ -38,7 +40,11 @@
+       "platform": "web",
+       "immediately": true,
+       "inject": [
+-        "@deepseek-ai/dsh-client-ui-input-trigger"
++        "@deepseek-ai/dsh-client-connection",
++        "@deepseek-ai/dsh-client-locale",
++        "@deepseek-ai/dsh-client-ui-input-trigger",
++        "@deepseek-ai/dsh-client-ui-layout",
++        "@deepseek-ai/dsh-client-ui-workspace"
+       ]
+     }
+   }
+
+====================================================================================================
+### FILE: index.js
+====================================================================================================
+# EOL: old=LF new=CRLF; old_final_newline=True new_final_newline=True
+--- a/index.js
++++ b/index.js
+@@ -1,98 +1,13 @@
+-import { spawn } from 'node:child_process'
+-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
++import { existsSync, readFileSync } from 'node:fs'
+ import { createRequire } from 'node:module'
+ import { homedir } from 'node:os'
+ import { dirname, join } from 'node:path'
+ import { fileURLToPath, pathToFileURL } from 'node:url'
+-import { createDocumentRunner, documentService } from './document-panel-host.js'
++import { adminService, createAdminRunner } from './aimem-admin.js'
++import { createLlmBridge } from './aimem-llm-bridge.js'
+ 
+ export const name = 'aimem-memory'
+ export const inject = ['tools', 'systemPrompt']
+-
+-const ADMIN_ACTIONS = new Set(['status', 'saveLlm', 'initialize', 'incremental'])
+-const MAX_CLI_OUTPUT = 512 * 1024
+-const LLM_SOURCES = new Set(['dsh', 'dsh_sessions'])
+-const QUEUE_TTL = 10 * 60 * 1000
+-
+-// Two canned instructions live here, not in the client bundle, so the UI only
+-// names an action and the wording stays next to the runtime that executes it.
+-const INSTRUCTIONS = {
+-  initialize: [
+-    '【aimem 初始化消化】按下面的顺序向我提问，一次只问一组，每个问题给出编号选项。我全部答完之前，不要执行任何同步。',
+-    '',
+-    '问题 1｜消化哪些来源？（可多选）',
+-    '  A. DSH 会话历史（本机 ~/.dsh/sessions）',
+-    '  B. Outlook 邮件（当前已授权的 9 个文件夹，不含子文件夹）',
+-    '  C. 本地文档（当前版本没有这条路径，选 C 我只会说明限制）',
+-    '',
+-    '问题 2｜Outlook 从哪里开始扫？',
+-    '  A. 只扫最近 3 天（风险最小，历史留空，之后每天增量自然补上）',
+-    '  B. 从 2026-01-01 开始回填（约 340 天 × 9 个文件夹；每目录每天最多推进 1 天，要多次增量才能跑完）',
+-    '  C. 从 2025-12-18 开始回填（覆盖 CAC 首个生产上线，需要更多轮）',
+-    '  D. 我指定日期（我回复 YYYY-MM-DD）',
+-    '',
+-    '问题 3｜是否启用 LLM 抽取（结论层）？',
+-    '  A. 不启用，只做规则抽取（零模型费用）',
+-    '  B. 启用，允许外发来源只限 dsh，用 aimem 面板里保存的模型',
+-    '',
+-    '问题 4｜要不要建每天自动增量的定时任务？',
+-    '  A. 不建，我手动点面板上的「增量消化」',
+-    '  B. 建，每天固定时间跑一次只含邮箱的增量',
+-    '',
+-    '我回复「开始」以后，按顺序执行：',
+-    '  1. 用 mcp__aimem_local__configure_sources 落实来源开关与 Outlook 访问。只开关已在本机选定的文件夹，不能新增文件夹。',
+-    '  2. 回填起点不能用 MCP 写入。请输出一行可直接复制的本地命令给我（plugin_runtime.py outlook select --folder <精确路径> --history-from <ISO>），并说明这一步会自动授权同步。',
+-    '  3. 需要定时任务时调用 schedule_create，并告诉我定时任务只是投递提醒，不代表同步真的成功。',
+-    '  4. 用一张「本次确认的设置」清单收尾：来源、Outlook 起点、LLM 开关、定时任务、下一步该点什么。',
+-    '  5. 不要展开邮件正文，不要创建文件，不要改动 aimem 的 config.json。',
+-  ].join('\n'),
+-  incremental: [
+-    '【aimem 增量消化】跑一次增量整理，只报统计，不读邮件原文。',
+-    '',
+-    '1. 调用一次 mcp__aimem_local__sync_now，传 include_outlook=true（只有在 Outlook 授权可用时才带这个参数；返回 not_configured 就如实说明，不要重试）。',
+-    '2. 等回执，然后报告：新增、更新、跳过、错误各多少；哪些目录还没扫完（folders_pending / recheck_folders_pending 或回执里的进度字段）；vector_index_ready 是否为 true。',
+-    '3. 还有目录没扫完时，明确写出「还差 X 天，明天再点一次增量消化」。',
+-    '4. 不要建或改定时任务，不要改配置，不要展开或粘贴邮件正文。',
+-    '5. 全部完成后用三行收尾：本次结论 / 还差多少 / 下次建议。',
+-  ].join('\n'),
+-}
+-
+-export function resolveQueueDir(env = process.env) {
+-  return join(env.AIMEM_HOME || join(homedir(), '.aimem'), 'dsh-queue')
+-}
+-
+-/**
+- * Hand one instruction to the next chat session that can render it. The panel
+- * drains this directory, so a request made before any conversation exists is
+- * not lost; entries older than the TTL are dropped.
+- */
+-export function takeQueuedInstruction(env = process.env) {
+-  const dir = resolveQueueDir(env)
+-  let names = []
+-  try {
+-    names = readdirSync(dir).filter(file => file.endsWith('.json')).sort()
+-  } catch {
+-    return undefined
+-  }
+-  for (const file of names) {
+-    const path = join(dir, file)
+-    let entry
+-    try {
+-      entry = JSON.parse(readFileSync(path, 'utf8'))
+-    } catch {
+-      rmSync(path, { force: true })
+-      continue
+-    }
+-    const age = Date.now() - Number(entry?.createdAt ?? 0)
+-    if (!(age >= 0 && age < QUEUE_TTL) || typeof entry?.text !== 'string' || entry.text === '') {
+-      rmSync(path, { force: true })
+-      continue
+-    }
+-    rmSync(path, { force: true })
+-    return { action: entry.action === 'initialize' ? 'initialize' : 'incremental', text: entry.text }
+-  }
+-  return undefined
+-}
+ 
+ // The runtime writes this snapshot after every sync; it holds only the typed
+ // preference fields (language / verbosity / answer order), never raw facts.
+@@ -107,7 +22,7 @@
+   }
+ }
+ 
+-export function launchOptions(env = process.env) {
++export function launchOptions(env = process.env, extra = {}) {
+   if (process.platform !== 'win32' || process.arch !== 'x64') {
+     throw Error('aimem-memory needs Windows x64 DeepSeek Harness Desktop')
+   }
+@@ -122,7 +37,7 @@
+   for (const key of ['DSH_HOME', 'AIMEM_HOME']) if (env[key]) childEnv[key] = env[key]
+   return { serverName: 'aimem_local', transport: 'stdio', command,
+     args: ['-I', '-S', '-B', fileURLToPath(new URL('./plugin_runtime.py', import.meta.url))],
+-    env: childEnv, startupTimeoutMs: 45000, toolCallTimeoutMs: 900000,
++    env: { ...childEnv, ...extra }, startupTimeoutMs: 45000, toolCallTimeoutMs: 900000,
+     failOnStartupError: true }
+ }
+ 
+@@ -147,126 +62,27 @@
+   throw Error('Harness MCP bridge was not found in the Desktop installation')
+ }
+ 
+-/**
+- * Run one short admin command of the bundled runtime. `stdin` carries an
+- * optional JSON payload; stdout must end with exactly one JSON object.
+- */
+-export function createAdminRunner(launch = launchOptions, env = process.env) {
+-  return (args, signal, options = {}) => new Promise((resolve, reject) => {
+-    signal?.throwIfAborted()
+-    const { command, args: prefix, env: childEnv } = launch(env)
+-    const system = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(systemroot|windir|temp|tmp)$/i.test(k)))
+-    const child = spawn(command, [...prefix, ...args], {
+-      shell: false, windowsHide: true, env: { ...system, ...childEnv }, stdio: ['pipe', 'pipe', 'ignore'],
+-    })
+-    const chunks = []
+-    let bytes = 0
+-    let invalid = false
+-    const stop = () => { invalid = true; child.kill() }
+-    const timer = setTimeout(stop, 60000)
+-    signal?.addEventListener('abort', stop, { once: true })
+-    child.stdout.on('data', (chunk) => {
+-      bytes += chunk.length
+-      if (bytes > MAX_CLI_OUTPUT) stop()
+-      else chunks.push(chunk)
+-    })
+-    child.stdin.on('error', stop)
+-    child.on('error', () => { invalid = true })
+-    child.on('close', (code) => {
+-      clearTimeout(timer)
+-      signal?.removeEventListener('abort', stop)
+-      if (invalid || code !== 0) return reject(Error('aimem admin command failed'))
+-      const text = Buffer.concat(chunks).toString('utf8').trim()
+-      const line = text.split(/\r?\n/u).filter(Boolean).at(-1) ?? ''
+-      try { resolve(JSON.parse(line)) }
+-      catch { reject(Error('aimem admin command returned no JSON')) }
+-    })
+-    child.stdin.end(typeof options.stdin === 'string' ? options.stdin : '')
++export async function apply(ctx) {
++  // Every model call is answered by the harness: the pinned route when the owner
++  // pinned one, otherwise the DSH selection. The runtime only receives a loopback
++  // endpoint plus this process's token.
++  const llm = createLlmBridge(ctx, {
++    load: async () => import(pathToFileURL(resolveBridge(process.env, '@deepseek-ai/dsh-llm')).href),
+   })
+-}
+-
+-const error = (code) => ({ ok: false, error: code })
+-const fail = (value, fallback) =>
+-  (typeof value?.error === 'string' && /^[a-z_]{1,48}$/u.test(value.error) ? value.error : fallback)
+-
+-export function createAdminHandler({ run, queue = takeQueuedInstruction, env = () => process.env }) {
+-  const lifetime = new AbortController()
+-  let busy = false
+-  const allowed = (peer, signal) =>
+-    !lifetime.signal.aborted && peer?.principal?.kind === 'owner' && peer.signal?.aborted === false && signal?.aborted !== true
+-  return {
+-    dispose() { lifetime.abort() },
+-    async admin(invocation, request, signal) {
+-      const peer = invocation?.peer
+-      if (!allowed(peer, signal)) return error('forbidden')
+-      if (!request || typeof request !== 'object' || Array.isArray(request)
+-        || typeof request.action !== 'string' || !ADMIN_ACTIONS.has(request.action)) {
+-        return error('invalid_request')
+-      }
+-      if (busy) return error('busy')
+-      busy = true
+-      try {
+-        const scope = AbortSignal.any([signal, peer.signal, lifetime.signal])
+-        if (request.action === 'status') {
+-          const status = await run(['admin-status'], scope)
+-          if (status?.ok !== true) return error(fail(status, 'operation_failed'))
+-          return { ok: true, result: status.result }
+-        }
+-        if (request.action === 'saveLlm') {
+-          const llm = request.llm
+-          if (!llm || typeof llm !== 'object' || Array.isArray(llm)) return error('invalid_request')
+-          const { enabled, provider, model, allowed_sources: sources, auto_promote_threshold: threshold } = llm
+-          if (typeof enabled !== 'boolean'
+-            || typeof provider !== 'string' || provider.length > 64
+-            || typeof model !== 'string' || model.length > 128
+-            || !Array.isArray(sources) || sources.length > 8
+-            || sources.some(item => typeof item !== 'string' || !LLM_SOURCES.has(item))
+-            || typeof threshold !== 'number' || !Number.isFinite(threshold) || threshold < 0 || threshold > 1) {
+-            return error('invalid_request')
+-          }
+-          const saved = await run(['admin-set-llm'], scope, {
+-            stdin: JSON.stringify({ enabled, provider, model, allowed_sources: sources, auto_promote_threshold: threshold }),
+-          })
+-          if (saved?.ok !== true) return error(fail(saved, 'operation_failed'))
+-          const status = await run(['admin-status'], scope)
+-          return { ok: true, result: status?.ok === true ? status.result : {} }
+-        }
+-        const action = request.action
+-        const text = INSTRUCTIONS[action]
+-        const dir = resolveQueueDir(env())
+-        mkdirSync(dir, { recursive: true })
+-        writeFileSync(join(dir, `${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.json`),
+-          JSON.stringify({ action, text, createdAt: Date.now() }), 'utf8')
+-        return { ok: true, result: { action, delivered: false } }
+-      } catch {
+-        return error('operation_failed')
+-      } finally { busy = false }
+-    },
++  let bridgeEnv = {}
++  try {
++    bridgeEnv = llm.env(await llm.listen())
++    ctx.on('dispose', () => llm.close())
++  } catch {
++    llm.close()
+   }
+-}
+-
+-export function adminService({ TypertRemoteService, Remote }, runner) {
+-  const handler = createAdminHandler(runner)
+-  const initializers = []
+-  class AimemAdmin extends TypertRemoteService {
+-    constructor(ctx) {
+-      super(ctx, 'aimemAdmin', { namespace: 'aimem' })
+-      for (const initialize of initializers) initialize.call(this)
+-      ctx.on('dispose', () => handler.dispose())
+-    }
+-    admin(request, signal) { return handler.admin(this.ctx.invocation, request, signal) }
+-  }
+-  Remote(AimemAdmin.prototype.admin, { kind: 'method', name: 'admin', static: false, private: false, addInitializer: fn => initializers.push(fn) })
+-  return AimemAdmin
+-}
+-
+-export async function apply(ctx) {
+-  const bridge = await import(pathToFileURL(resolveBridge()).href)
+-  const fiber = ctx.plugin(bridge, launchOptions())
++  const options = () => launchOptions(process.env, bridgeEnv)
++  const mcp = await import(pathToFileURL(resolveBridge()).href)
++  const fiber = ctx.plugin(mcp, options())
+   await fiber.await()
+   const protocol = await import(pathToFileURL(resolveBridge(process.env, '@deepseek-ai/dsh-typert-protocol')).href)
+-  await ctx.plugin(documentService(protocol, createDocumentRunner(launchOptions))).await()
+-  await ctx.plugin(adminService(protocol, createAdminRunner(launchOptions))).await()
++  await ctx.plugin(adminService(protocol, createAdminRunner(options),
++    request => llm.catalog.read({ refresh: request?.refresh === true }))).await()
+   // Re-read every assembly: a revoked or emptied snapshot stops injecting, and a
+   // temporary instruction never lands here because it never enters the ledger.
+   if (ctx.systemPrompt?.context) {
+
+====================================================================================================
+### FILE: client.cjs
+====================================================================================================
+# EOL: old=LF new=LF; old_final_newline=True new_final_newline=True
+--- a/client.cjs
++++ b/client.cjs
+@@ -1,431 +1,633 @@
+ 'use strict';
+ 
+-// DSH serves this as a classic script. The loader materializes the factory
+-// before Cordis applies the plugin; registration itself belongs to its effect.
++// DSH serves this as a classic script. Only platform seed modules are
++// available to require(); htm is not one of them, so this panel is written
++// with plain React.createElement calls.
+ window.__ModuleLoader__.load({
+   id: '@local/aimem-memory',
+   factory(require) {
+-    const name = 'aimem';
+-    const marker = '@' + name;
+-    const PANEL_ID = 'aimem';
+-    const NS = 'aimem';
+-    const candidate = {
+-      name,
+-      label: marker,
+-      description: 'Search personal memory',
++    const loaded = require('react');
++    const React = loaded && loaded.createElement ? loaded : loaded.default;
++    const h = React.createElement;
++    const { useCallback, useEffect, useMemo, useRef, useState } = React;
++
++    const NS = 'aimem.panel';
++    const MARK = '@' + 'aimem';
++    const FONT = 'var(--dsw-font-family, system-ui, "Segoe UI", "Microsoft YaHei", sans-serif)';
++    const TEXT = 'var(--dsw-alias-label-primary, #1f2329)';
++    const MUTED = 'var(--dsw-alias-label-secondary, #646a73)';
++    const FAINT = 'var(--dsw-alias-label-tertiary, #8f959e)';
++    const LINE = 'var(--dsw-alias-border-l2, rgba(31,35,41,.12))';
++    const CARD = 'var(--dsw-alias-card-fill, rgba(31,35,41,.035))';
++    const ACCENT = 'var(--dsw-alias-state-business-primary, #3370ff)';
++    const DANGER = 'var(--dsw-alias-state-error-primary, #d83931)';
++    const ERROR_TEXT = {
++      forbidden: '没有权限执行这个操作。',
++      busy: '上一项操作还没结束，请稍后再试。',
++      invalid_request: '配置格式不正确，请检查后重试。',
++      operation_failed: '本机记忆服务执行失败，请查看插件日志。',
++      unsupported_source: '来源不在允许列表内。',
+     };
+ 
+-    // Locale dictionaries are resolved through locale.bind(NS), so the panel
+-    // follows the DSH language instead of hard-coding one.
+-    const zh = {
+-      sendTitle: '新开对话并发送',
+-      sendHint: '点确定会新开一个空白对话，把这条指令填进输入框并回车发送。',
+-      send: '确定',
+-      cancel: '取消',
+-      initTitle: '【aimem 初始化消化】按下面的顺序向我提问，一次只问一组，每个问题给出编号选项。我全部答完之前，不要执行任何同步。',
+-      initQ1: '问题 1｜消化哪些来源？（可多选）\n  A. DSH 会话历史（本机 ~/.dsh/sessions）\n  B. Outlook 邮件（已授权的 9 个文件夹，不含子文件夹）\n  C. 本地文档（当前版本没有这条路径，选 C 我只说明限制）',
+-      initQ2: '问题 2｜Outlook 从哪里开始扫？\n  A. 只扫最近 3 天（风险最小，历史留空，之后每天增量自然补上）\n  B. 从 2026-01-01 开始回填（约 340 天 × 9 个文件夹；每目录每天最多推进 1 天，要多次增量才能跑完）\n  C. 从 2025-12-18 开始回填（覆盖 CAC 首个生产上线，需要更多轮）\n  D. 我指定日期（我回复 YYYY-MM-DD）',
+-      initQ3: '问题 3｜是否启用 LLM 抽取（结论层）？\n  A. 不启用，只做规则抽取（零模型费用）\n  B. 启用，允许外发来源只限 dsh，用 aimem 面板里保存的模型',
+-      initQ4: '问题 4｜要不要建每天自动增量的定时任务？\n  A. 不建，我手动点面板上的「增量消化」\n  B. 建，每天固定时间跑一次只含邮箱的增量',
+-      initDo: '我回复「开始」以后，按顺序执行：\n  1. 用 mcp__aimem_local__configure_sources 落实来源开关与 Outlook 访问。只开关已在本机选定的文件夹，不能新增文件夹。\n  2. 回填起点不能用 MCP 写入。请输出一行可直接复制的本地命令给我（plugin_runtime.py outlook select --folder <精确路径> --history-from <ISO>），并说明这一步会自动授权同步。\n  3. 需要定时任务时调用 schedule_create，并说明定时任务只是投递提醒，不代表同步真的成功。\n  4. 用一张「本次确认的设置」清单收尾：来源、Outlook 起点、LLM 开关、定时任务、下一步该点什么。\n  5. 不要展开邮件正文，不要创建文件，不要改动 aimem 的 config.json。',
+-      incrTitle: '【aimem 增量消化】跑一次增量整理，只报统计，不读邮件原文。',
+-      incrBody: '1. 调用一次 mcp__aimem_local__sync_now，传 include_outlook=true（只有在 Outlook 授权可用时才带这个参数；返回 not_configured 就如实说明，不要重试）。\n2. 等回执，然后报告：新增、更新、跳过、错误各多少；哪些目录还没扫完（folders_pending / recheck_folders_pending 或回执里的进度字段）；vector_index_ready 是否为 true。\n3. 还有目录没扫完时，明确写出「还差 X 天，明天再点一次增量消化」。\n4. 不要建或改定时任务，不要改配置，不要展开或粘贴邮件正文。\n5. 全部完成后用三行收尾：本次结论 / 还差多少 / 下次建议。',
+-      panel: '本地记忆',
+-      title: 'aimem 本地记忆',
+-      subtitle: '个人台账、邮件授权与 LLM 消化。所有操作只在本机执行。',
+-      loading: '正在读取…',
+-      error: '读取失败',
+-      refresh: '刷新',
+-      llmTitle: 'LLM 消化（结论层）',
+-      llmEnabled: '启用 LLM 提取',
+-      llmHint: '关闭时只保留规则抽取；开启后被动同步也会调用模型并产生费用。',
+-      provider: '供应商',
+-      model: '模型',
+-      sources: '允许外发的来源',
+-      sourcesHint: 'Outlook 与本地文档不允许走这条路径，只能填 dsh。',
+-      threshold: '自动晋级阈值',
+-      save: '保存配置',
+-      saving: '保存中…',
+-      saved: '已保存',
+-      saveFailed: '保存失败',
+-      actionTitle: '消化',
+-      initButton: '初始化消化',
+-      initHint: '新开一个对话，用问答确认「消化什么、从哪里开始」。',
+-      incrButton: '增量消化',
+-      incrHint: '新开一个对话，立即执行一次增量同步（含邮件）。',
+-      sending: '已打开新对话，正在发送…',
+-      started: '已发送',
+-      statusTitle: '状态',
+-      memories: '结论记忆',
+-      evidence: '证据',
+-      vectors: '向量覆盖',
+-      emails: '邮件授权',
+-      lastSync: '上次同步',
+-      conflicts: '待裁决冲突',
+-      none: '—',
++    /** One sidebar glyph; the shell passes its requested square edge. */
++    function MemoryIcon(props) {
++      const size = props && props.size ? props.size : 18;
++      const active = Boolean(props && props.active);
++      return h('svg', {
++        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
++        'aria-hidden': 'true', focusable: 'false',
++      },
++      h('path', {
++        d: 'M12 3c4.4 0 8 2.2 8 5v8c0 2.8-3.6 5-8 5s-8-2.2-8-5V8c0-2.8 3.6-5 8-5Z',
++        stroke: active ? ACCENT : 'currentColor', strokeWidth: 1.6,
++      }),
++      h('path', { d: 'M4 8c0 2.8 3.6 5 8 5s8-2.2 8-5', stroke: active ? ACCENT : 'currentColor', strokeWidth: 1.6 }),
++      h('path', { d: 'M4 12.5c0 2.8 3.6 5 8 5s8-2.2 8-5', stroke: active ? ACCENT : 'currentColor', strokeWidth: 1.6, opacity: .55 }));
++    }
++
++    function delay(ms) {
++      return new Promise(resolve => setTimeout(resolve, ms));
++    }
++
++    /** 最近一次邮件同步的可观测摘要：进度、剩余工作量、失败根因（R-EMAIL-10）。 */
++    function MailRunSummary(props) {
++      const run = props.run || {};
++      const total = Number(run.windows_total) || 0;
++      const done = Number(run.windows_done) || 0;
++      const failed = Number(run.windows_failed) || 0;
++      const caughtUp = Number(run.caught_up) || 0;
++      const pending = Number(run.folders_pending) || 0;
++      const remaining = run.remaining_days && typeof run.remaining_days === 'object'
++        ? Object.values(run.remaining_days).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
++      const rounds = Number(run.est_rounds_remaining) || 0;
++      const errs = (Number(run.errors) || 0) + (Number(run.ingest_errors) || 0);
++      const ok = run.status === 'ok';
++      const pctText = total ? Math.round((done / total) * 100) + '%' : '—';
++      const failures = Array.isArray(run.failures) ? run.failures : [];
++      const [open, setOpen] = useState(false);
++      return h('div', { style: { marginTop: 10, padding: '10px 12px', background: CARD, borderRadius: 8 } },
++        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
++          h('span', { style: { fontSize: 13, fontWeight: 600, color: TEXT } }, '最近邮件同步'),
++          h('span', { style: { fontSize: 12, color: ok ? ACCENT : DANGER } },
++            ok ? '完成' : String(run.status || '未知')),
++          total ? h('span', { style: { fontSize: 12, color: MUTED } },
++            '窗口 ' + done + '/' + total + '（' + pctText + '）'
++            + (failed ? '，失败 ' + failed : '')
++            + '，追平文件夹 ' + caughtUp
++            + (pending ? '，待续 ' + pending : '')) : null,
++          run.wall_ms != null ? h('span', { style: { fontSize: 12, color: FAINT } },
++            (Number(run.wall_ms) / 1000).toFixed(1) + 's') : null),
++        total ? h('div', {
++          style: { marginTop: 6, height: 4, borderRadius: 2, background: LINE, overflow: 'hidden' },
++          role: 'progressbar', 'aria-valuenow': done, 'aria-valuemin': 0, 'aria-valuemax': total,
++        }, h('div', { style: { width: pctText, height: '100%', background: failed ? DANGER : ACCENT } })) : null,
++        h('div', { style: { marginTop: 6, fontSize: 12, color: MUTED } },
++          '新增 ' + (Number(run.new) || 0) + ' 封'
++          + (remaining > 0 ? '；剩余约 ' + remaining.toFixed(1) + ' 天历史'
++            + (rounds ? '，预计还需 ' + rounds + ' 轮' : '') : '；历史已追平')
++          + (errs ? '；错误 ' + errs : '')
++          + (Number(run.dense_windows) ? '；密集窗口 ' + run.dense_windows + '（下轮自动细化）' : '')),
++        run.error_type ? h('div', { style: { marginTop: 4, fontSize: 12, color: DANGER } },
++          run.error_type + (run.error_detail ? '：' + String(run.error_detail).slice(0, 200) : '')) : null,
++        failures.length ? h('div', { style: { marginTop: 6 } },
++          h('button', {
++            style: { ...S.ghost, fontSize: 12, padding: '2px 8px' },
++            onClick: () => setOpen(!open),
++            'aria-expanded': open,
++          }, (open ? '收起' : '展开') + '失败明细（' + failures.length + '）'),
++          open ? h('ul', { style: { margin: '6px 0 0', paddingLeft: 18, fontSize: 12, color: MUTED } },
++            failures.map((f, i) => h('li', { key: i, style: { marginBottom: 4 } },
++              h('span', { style: { color: TEXT } }, String(f.folder || '?') + ' [' + String(f.kind || '?') + '] '),
++              String(f.error || '').slice(0, 200)))) : null) : null);
++    }
++
++    function fmtTime(value) {
++      if (!value) return '无';
++      const text = String(value);
++      return text.length >= 16 ? text.slice(0, 16).replace('T', ' ') : text;
++    }
++
++    function pct(part, total) {
++      if (!total) return '0%';
++      return Math.round((part / total) * 100) + '%';
++    }
++
++    function summarize(status) {
++      if (!status) return '状态尚未读取。';
++      const mail = status.outlook && status.outlook.enabled
++        ? status.outlook.folders + ' 个已授权文件夹'
++        : '未授权';
++      const run = status.outlook && status.outlook.last_run;
++      const runText = run
++        ? '；最近邮件同步：窗口 ' + (run.windows_done || 0) + '/' + (run.windows_total || 0)
++          + '，追平 ' + (run.caught_up || 0) + ' 个文件夹'
++          + (run.est_rounds_remaining ? '，预计还需 ' + run.est_rounds_remaining + ' 轮' : '，历史已追平')
++        : '';
++      return '结论记忆 ' + status.active + ' 条 / 候选 ' + status.candidates
++        + ' 条；证据 ' + status.evidence + ' 条；向量覆盖 ' + status.embedded_active + '/' + status.active
++        + '（' + pct(status.embedded_active, status.active) + '）；邮件 ' + mail
++        + '；上次成功同步 ' + fmtTime(status.last_success_at)
++        + runText
++        + (status.stale_runtime ? '；注意：插件代码已更新但服务仍在跑旧代码，需要重启' : '')
++        + (status.llm && status.llm.enabled ? '；LLM 已启用' : '；LLM 未启用') + '。';
++    }
++
++    function routeLabel(provider, model) {
++      if (provider && model) return provider + ' / ' + model;
++      return model || provider || '';
++    }
++
++    function modelNote(llm) {
++      const model = (llm && llm.model) || {};
++      const label = routeLabel(model.provider, model.model);
++      if (!label) return '模型：还没读到 DSH 的模型（可在「本地记忆」面板里选）。';
++      if (model.source === 'configured') return '模型：已固定 ' + label + '。';
++      return '模型：跟随 DSH 当前模型（' + label + '）。';
++    }
++
++    function buildIncrementalPrompt() {
++      return [
++        '请做一次本地记忆的增量消化，直接执行，不用问我。',
++        '',
++        '1. 调用 sync_now(include_outlook=true)；返回 busy 就按 retry_after_ms 等一次再重试，仍然 busy 就停下说明。',
++        '2. 只报告这次真实发生的变化：各来源的新增/跳过/错误数、邮件新增/已见/错误、向量补齐数、图谱变化和耗时。',
++        '   邮件部分还要报进度：windows_done/windows_total、caught_up（追平的文件夹数）、remaining_days 与',
++        '   est_rounds_remaining（还剩多少历史、预计几轮）；有 failures 或 error_detail 就照实摘录原因。',
++        '   status 里 stale_runtime=true 时提醒我重启插件（代码改了但服务还在跑旧代码）。',
++        '3. 没有变化就直接说「无变化」。',
++        '4. Outlook 还没授权时，include_outlook=true 会返回 not_configured，这是预期结果，照实说一句继续。',
++        '5. 不要新建或修改定时任务，也不要修改来源、授权或模型配置，不要删除任何记忆或证据。',
++      ].join('\n');
++    }
++
++    function buildInitializePrompt(status) {
++      const mail = status && status.outlook && status.outlook.enabled
++        ? '已授权（' + status.outlook.folders + ' 个文件夹）'
++        : '未授权';
++      const llm = status && status.llm && status.llm.enabled ? '已启用' : '未启用';
++      return [
++        '请帮我完成本地记忆的第一次消化：先看现状，只问我需要决定的事，然后一次跑完。',
++        '',
++        '当前状态：' + summarize(status),
++        '邮件授权：' + mail + '。',
++        'LLM 抽取：' + llm + '；' + modelNote(status && status.llm),
++        '',
++        '第一步，先问我这三件事，一次问完，我按编号回答；能从上面状态确定的就不用重复问：',
++        '1. 这次消化哪些来源：只 DSH 会话，还是再加上 Outlook 邮件？',
++        '2. Outlook 从什么时候开始回填：只扫最近几天，还是给我一个开始日期？',
++        '   回填起点在本机配置的 email.history 里声明（absolute/interval/recent_days/all 四种模式）。',
++        '   一次同步按预算批次推进：每文件夹每轮最多 40 个窗口、每窗口最长 33 天，两年历史通常一轮扫完；',
++        '   没扫完会报 remaining_days 和 est_rounds_remaining，再跑增量即可续上，进度不会丢。',
++        '3. 要不要建一个每日增量任务？要的话几点跑；不要就跳过。',
++        '',
++        '第二步，收到回答后按顺序做，并逐项回报：',
++        '1. 用 configure_sources 设好来源；Outlook 只能使用本机已授权的文件夹，你不能自己新增。',
++        '2. 需要模型时调用 configure_llm(enabled=true, allowed_sources=["dsh"])；模型可以在「本地记忆」面板里选，也可以先用 list_models 看 DSH 提供哪些，再用 configure_llm(model="provider/model") 固定。不要传 base URL 或密钥。',
++        '3. 调用 sync_now(include_outlook=...)：需要邮件就传 true，返回 busy 按 retry_after_ms 等一次再试。',
++        '4. 需要定时任务就用 schedule_create，提示词用下面这段「增量消化」原文。',
++        '5. 最后给我确认清单：来源、回填起点、台账/证据/向量数量、邮件新增、失败项；数字只写工具真实返回的，拿不到就说拿不到。',
++        '',
++        '增量消化指令：',
++        buildIncrementalPrompt(),
++      ].join('\n');
++    }
++
++    const S = {
++      page: {
++        height: '100%', overflowY: 'auto', background: 'var(--dsw-alias-bg-base, #fff)',
++        color: TEXT, fontFamily: FONT, padding: '28px 32px 48px', boxSizing: 'border-box',
++      },
++      wrap: { maxWidth: 880, margin: '0 auto' },
++      h1: { margin: 0, fontSize: 22, fontWeight: 600, letterSpacing: '-.01em' },
++      sub: { margin: '6px 0 0', fontSize: 13, color: MUTED },
++      section: { marginTop: 28 },
++      sectionHead: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 12 },
++      h2: { margin: 0, fontSize: 15, fontWeight: 600 },
++      hint: { fontSize: 12, color: FAINT },
++      grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 },
++      card: { background: CARD, border: '1px solid ' + LINE, borderRadius: 10, padding: '12px 14px' },
++      cardLabel: { fontSize: 12, color: MUTED, marginBottom: 6 },
++      cardValue: { fontSize: 20, fontWeight: 600, lineHeight: 1.2 },
++      cardHint: { fontSize: 11, color: FAINT, marginTop: 6 },
++      form: { border: '1px solid ' + LINE, borderRadius: 12, padding: 16, background: CARD },
++      row: { display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 },
++      field: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 160, flex: '1 1 200px' },
++      label: { fontSize: 12, color: MUTED },
++      input: {
++        height: 34, borderRadius: 8, border: '1px solid ' + LINE, background: 'var(--dsw-alias-bg-base, #fff)',
++        color: TEXT, padding: '0 10px', fontSize: 13, fontFamily: FONT, outline: 'none', width: '100%', boxSizing: 'border-box',
++      },
++      check: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: TEXT, cursor: 'pointer' },
++      button: {
++        height: 34, padding: '0 14px', borderRadius: 8, border: '1px solid ' + LINE,
++        background: 'var(--dsw-alias-bg-base, #fff)', color: TEXT, fontSize: 13, fontFamily: FONT,
++        cursor: 'pointer', whiteSpace: 'nowrap',
++      },
++      primary: {
++        height: 36, padding: '0 18px', borderRadius: 8, border: '1px solid ' + ACCENT,
++        background: ACCENT, color: '#fff', fontSize: 13, fontWeight: 600, fontFamily: FONT, cursor: 'pointer',
++      },
++      ghost: {
++        height: 36, padding: '0 16px', borderRadius: 8, border: '1px solid ' + LINE,
++        background: 'transparent', color: TEXT, fontSize: 13, fontWeight: 600, fontFamily: FONT, cursor: 'pointer',
++      },
++      big: { display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' },
++      note: { fontSize: 12, color: MUTED, lineHeight: 1.7, margin: '10px 0 0' },
++      banner: {
++        marginTop: 14, borderRadius: 8, padding: '9px 12px', fontSize: 12,
++        border: '1px solid ' + LINE, background: 'rgba(51,112,255,.06)', color: TEXT,
++      },
++      error: { borderColor: 'rgba(216,57,49,.35)', background: 'rgba(216,57,49,.07)', color: DANGER },
++      divider: { height: 1, background: LINE, margin: '18px 0' },
++      kbd: {
++        fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', fontSize: 12,
++        background: 'var(--dsw-alias-bg-layer-1, rgba(31,35,41,.06))', borderRadius: 4, padding: '1px 5px',
++      },
++      details: { marginTop: 4 },
++      summary: { fontSize: 12, color: MUTED, cursor: 'pointer', userSelect: 'none' },
++      modelRow: {
++        display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 12px',
++        borderRadius: 8, border: '1px solid ' + LINE,
++        background: 'var(--dsw-alias-bg-base, #fff)',
++      },
++      modelValue: {
++        fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', fontSize: 13,
++        fontWeight: 600, color: TEXT, wordBreak: 'break-all',
++      },
+     };
+ 
+-    const en = {
+-      sendTitle: 'Open a new chat and send',
+-      sendHint: 'OK opens a blank chat, fills this instruction into the composer and sends it.',
+-      send: 'OK',
+-      cancel: 'Cancel',
+-      initTitle: 'aimem initialization. Ask me the questions below in order, one group at a time, each with numbered options. Run no sync until I answer everything.',
+-      initQ1: 'Q1 What should be digested?\n  A. DSH session history\n  B. Outlook mail (the 9 authorized folders, no subfolders)\n  C. Local documents (not supported in this version)',
+-      initQ2: 'Q2 Where should Outlook start?\n  A. Last 3 days only (safest; history stays empty)\n  B. Backfill from 2026-01-01 (~340 days x 9 folders; one day per folder per run)\n  C. Backfill from 2025-12-18 (includes the first CAC production launch)\n  D. A date I give you (YYYY-MM-DD)',
+-      initQ3: 'Q3 Enable LLM extraction (conclusion layer)?\n  A. No, rule extraction only (no model cost)\n  B. Yes, outbound sources limited to dsh, using the model saved in the aimem panel',
+-      initQ4: 'Q4 Create a daily incremental schedule?\n  A. No, I will click Incremental myself\n  B. Yes, one mail-only incremental at a fixed time each day',
+-      initDo: 'After I reply start, do this in order:\n  1. Call configure_sources for the chosen sources and Outlook access; only toggle folders already selected locally.\n  2. The backfill start cannot be written through MCP: give me one copyable local command (plugin_runtime.py outlook select --folder <exact path> --history-from <ISO>) and say it also grants sync.\n  3. If a schedule is wanted, use schedule_create and say a schedule is only a reminder, not proof of a sync.\n  4. Close with a confirmed-settings list: sources, Outlook start, LLM switch, schedule, next step.\n  5. Do not print mail bodies, create files, or edit config.json.',
+-      incrTitle: 'aimem incremental. Run one incremental pass and report statistics only, no mail bodies.',
+-      incrBody: '1. Call sync_now once with include_outlook=true (only when Outlook access is available; report not_configured instead of retrying).\n2. From the receipt report: new, updated, skipped and error counts; which folders are still pending (folders_pending / recheck_folders_pending or equivalent); whether vector_index_ready is true.\n3. If folders remain, say how many days are left and that another incremental is needed.\n4. Do not create or edit schedules, do not change config, do not print mail bodies.\n5. Close with three lines: result / remaining / next step.',
+-      panel: 'Memory',
+-      title: 'aimem local memory',
+-      subtitle: 'Personal ledger, Outlook grants and LLM digestion. Everything stays on this machine.',
+-      loading: 'Loading…',
+-      error: 'Could not read',
+-      refresh: 'Refresh',
+-      llmTitle: 'LLM digestion (conclusion layer)',
+-      llmEnabled: 'Enable LLM extraction',
+-      llmHint: 'Off keeps rule-only extraction. On means passive syncs also call the model.',
+-      provider: 'Provider',
+-      model: 'Model',
+-      sources: 'Sources allowed to leave',
+-      sourcesHint: 'Outlook and local documents are never sent through this path; use dsh only.',
+-      threshold: 'Auto-promote threshold',
+-      save: 'Save',
+-      saving: 'Saving…',
+-      saved: 'Saved',
+-      saveFailed: 'Save failed',
+-      actionTitle: 'Digest',
+-      initButton: 'Initialize',
+-      initHint: 'Opens a new chat that asks what to digest and where to start.',
+-      incrButton: 'Incremental',
+-      incrHint: 'Opens a new chat and runs one incremental sync, Outlook included.',
+-      sending: 'New chat opened, sending…',
+-      started: 'Sent',
+-      statusTitle: 'Status',
+-      memories: 'Memories',
+-      evidence: 'Evidence',
+-      vectors: 'Vectors',
+-      emails: 'Outlook grants',
+-      lastSync: 'Last sync',
+-      conflicts: 'Conflicts',
+-      none: '—',
+-    };
+-
+-    const text = (parts) => parts.join('\n');
+-
+-    const INSTRUCTION_KEYS = {
+-      initialize: ['initTitle', 'initQ1', 'initQ2', 'initQ3', 'initQ4', 'initDo'],
+-      incremental: ['incrTitle', 'incrBody'],
+-    };
+-
+-    const instructionFor = (action, t) =>
+-      text((INSTRUCTION_KEYS[action] ?? INSTRUCTION_KEYS.incremental).map(key => t(key)));
+-
+-    function createAdminClient(connection) {
+-      return async (payload, signal) => {
+-        const reply = await connection.rpc.call('/api', 'aimem/admin', { args: { request: payload } }, signal);
+-        if (reply?.ok !== true) throw new Error(reply?.error?.message || 'aimem admin call failed');
+-        const value = reply.value;
+-        if (value?.ok !== true) throw new Error(value?.error || 'aimem admin call failed');
+-        return value.result;
++    function Card(props) {
++      return h('div', { style: S.card },
++        h('div', { style: S.cardLabel }, props.label),
++        h('div', { style: { ...S.cardValue, color: props.tone || TEXT } }, props.value),
++        props.hint ? h('div', { style: S.cardHint }, props.hint) : null);
++    }
++
++    function ErrorBanner(props) {
++      if (!props.text) return null;
++      return h('div', { style: { ...S.banner, ...S.error } }, props.text);
++    }
++
++    const FOLLOW = 'follow';
++
++    function routeKey(provider, model) {
++      return provider + '|' + model;
++    }
++
++    function splitRoute(key) {
++      if (!key || key === FOLLOW) return null;
++      const index = key.indexOf('|');
++      if (index <= 0 || index === key.length - 1) return null;
++      return { provider: key.slice(0, index), model: key.slice(index + 1) };
++    }
++
++    function LlmForm(props) {
++      const initial = props.initial;
++      const [form, setForm] = useState(initial);
++      const [busy, setBusy] = useState(false);
++      const [message, setMessage] = useState('');
++      const catalog = props.catalog || { state: 'loading', providers: [] };
++
++      useEffect(() => { setForm(initial); }, [initial]);
++
++      const set = (key, value) => setForm(current => ({ ...current, [key]: value }));
++
++      const save = async () => {
++        setBusy(true);
++        setMessage('');
++        try {
++          await props.onSave({
++            enabled: form.enabled,
++            allowed_sources: form.allowDsh ? ['dsh'] : [],
++            model: splitRoute(form.modelKey),
++          });
++          setMessage('已保存。');
++        } catch (error) {
++          setMessage(error && error.message ? error.message : '保存失败。');
++        } finally {
++          setBusy(false);
++        }
+       };
+-    }
+-
+-    /** Sidebar row icon: a stacked booklet glyph in the system stroke style. */
+-    function PanelIcon({ size }) {
+-      const h = require('react/jsx-runtime');
+-      const path = (d, key) => h.jsx('path', { d, key }, key);
+-      return h.jsx('svg', {
+-        width: size,
+-        height: size,
+-        viewBox: '0 0 24 24',
+-        fill: 'none',
+-        stroke: 'currentColor',
+-        strokeWidth: 1.6,
+-        strokeLinecap: 'round',
+-        strokeLinejoin: 'round',
+-        'aria-hidden': true,
+-      }, [
+-        path('M5 4.5h9.5a2.5 2.5 0 0 1 2.5 2.5v11.5H7.5A2.5 2.5 0 0 1 5 16V4.5Z', 'body'),
+-        path('M5 16.5A2.5 2.5 0 0 1 7.5 14H17', 'spine'),
+-        path('M8.5 8h5', 'line1'),
+-        path('M8.5 11h3.5', 'line2'),
+-        path('M18.5 8.5h.5a1.5 1.5 0 0 1 1.5 1.5v9', 'tail'),
+-      ]);
+-    }
+-
+-    /**
+-     * The main panel. `startDigest(action)` is injected by apply() and owns the
+-     * session hop, so the component stays a pure view over the admin RPC.
+-     */
+-    function createMemoryPanel(React, html, call, language, t, startDigest) {
+-      const { useEffect, useState, useCallback, useSyncExternalStore } = React;
+-
+-      let cachedSnapshot;
+-      function useLanguage() {
+-        return useSyncExternalStore(
+-          (notify) => language.subscribe(notify),
+-          () => {
+-            const snapshot = language.getSnapshot();
+-            if (cachedSnapshot === undefined || cachedSnapshot.locales !== snapshot.locales
+-              || cachedSnapshot.revision !== snapshot.revision) cachedSnapshot = snapshot;
+-            return snapshot;
+-          },
+-        );
++
++      const groups = catalog.providers || [];
++      const known = groups.some(provider => (provider.models || [])
++        .some(model => routeKey(provider.id, model.id) === form.modelKey));
++      const orphan = form.modelKey !== FOLLOW && !known;
++      const catalogHint = catalog.state === 'error'
++        ? '模型目录读取失败（' + (catalog.error || 'unknown') + '）；仍然可以保存「跟随 DSH」。'
++        : catalog.available === false
++          ? '当前宿主没有可读的模型目录（' + (catalog.error || 'no_llm_service') + '）：消化会如实降级，规则与本地向量照常。'
++          : '选「跟随」不写 pin，DSH 换模型后下一次消化立刻生效；选具体模型就固定用它。';
++
++      return h('div', { style: S.form },
++        h('div', { style: S.field },
++          h('span', { style: S.label }, '消化模型（选项来自 DSH 的模型目录）'),
++          h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
++            h('select', {
++              style: { ...S.input, flex: '1 1 260px', cursor: 'pointer' },
++              value: form.modelKey,
++              onChange: event => set('modelKey', event.target.value),
++            },
++              h('option', { value: FOLLOW },
++                '跟随 DSH 当前模型' + (form.defaultLabel ? '（' + form.defaultLabel + '）' : '')),
++              groups.map(provider => h('optgroup', {
++                key: provider.id,
++                label: provider.name && provider.name !== provider.id
++                  ? provider.name + '（' + provider.id + '）' : provider.id,
++              },
++                (provider.models || []).map(model => h('option', {
++                  key: routeKey(provider.id, model.id), value: routeKey(provider.id, model.id),
++                }, model.name && model.name !== model.id
++                  ? model.name + '（' + model.id + '）' : model.id)),
++                provider.error ? h('option', { value: '', disabled: true },
++                  '这个 provider 的目录读不到（' + provider.error + '）') : null)),
++              orphan ? h('option', { value: form.modelKey },
++                (form.modelLabel || form.modelKey) + '（不在当前列表）') : null),
++            h('button', {
++              style: { ...S.button, opacity: catalog.state === 'loading' ? .6 : 1 },
++              disabled: catalog.state === 'loading',
++              onClick: props.onRefreshModels,
++            }, catalog.state === 'loading' ? '读取中…' : '刷新列表')),
++          h('span', { style: S.hint }, catalogHint)),
++
++        h('label', { style: { ...S.check, margin: '14px 0' } },
++          h('input', {
++            type: 'checkbox', checked: form.enabled,
++            onChange: event => set('enabled', event.target.checked),
++          }),
++          '启用 LLM 消化（同步时用当前模型抽结论、实体和关系）'),
++
++        h('div', { style: { ...S.hint, marginTop: -8, marginBottom: 10 } },
++          '同步收尾按质量分自动裁决（置信度、谓词、锚定、复述、来源五因子加权）：'
++          + '≥0.68 生效，0.50–0.68 为弱记忆（可召回、30 天 TTL），更低否决。阈值可在本机配置 quality 里调。'),
++
++        h('label', { style: { ...S.check, margin: '0 0 8px' } },
++          h('input', {
++            type: 'checkbox', checked: form.allowDsh,
++            onChange: event => set('allowDsh', event.target.checked),
++          }),
++          '只允许 DSH 会话外发（推荐）'),
++        form.allowDsh ? null : h('div', {
++          style: { ...S.hint, marginTop: -6, marginBottom: 10 },
++        }, '未勾选 = 不允许任何来源外发，LLM 消化不会调用模型。'),
++
++        h('div', { style: { ...S.row, marginTop: 14, marginBottom: 0 } },
++          h('button', {
++            style: { ...S.primary, opacity: busy ? .6 : 1, cursor: busy ? 'default' : 'pointer' },
++            disabled: busy, onClick: save,
++          }, busy ? '保存中…' : '保存配置'),
++          message ? h('span', { style: { fontSize: 12, color: message.startsWith('已保存') ? MUTED : DANGER } }, message) : null));
++    }
++
++    function MemoryPanel(props) {
++      const api = props.api;
++      const [status, setStatus] = useState(null);
++      const [error, setError] = useState('');
++      const [loading, setLoading] = useState(true);
++      const [digestBusy, setDigestBusy] = useState('');
++      const [notice, setNotice] = useState('');
++      const [catalog, setCatalog] = useState({ state: 'loading', providers: [], available: true, error: '' });
++      const digestGuard = useRef('');
++
++      const loadCatalog = useCallback(async refreshNow => {
++        if (typeof api.models !== 'function') {
++          setCatalog({ state: 'error', providers: [], available: false, error: 'unsupported' });
++          return;
++        }
++        setCatalog(current => ({ ...current, state: 'loading', error: '' }));
++        try {
++          const snapshot = await api.models(refreshNow ? { refresh: true } : undefined);
++          setCatalog({
++            state: 'ready',
++            providers: Array.isArray(snapshot.providers) ? snapshot.providers : [],
++            available: snapshot.available !== false,
++            error: snapshot.reason || '',
++            selection: snapshot.selection || null,
++          });
++        } catch (reason) {
++          setCatalog({
++            state: 'error', providers: [], available: false,
++            error: reason && reason.message ? reason.message : 'unavailable',
++          });
++        }
++      }, [api]);
++
++      const refresh = useCallback(async () => {
++        setLoading(true);
++        setError('');
++        try {
++          setStatus(await api.status());
++        } catch (reason) {
++          setError(reason && reason.message ? reason.message : '读取本地记忆状态失败。');
++        } finally {
++          setLoading(false);
++        }
++        await loadCatalog(false);
++      }, [api, loadCatalog]);
++
++      useEffect(() => { refresh(); }, [refresh]);
++
++      const saveLlm = useCallback(async payload => {
++        const next = await api.saveLlm(payload);
++        setStatus(current => current ? { ...current, llm: { ...current.llm, ...next } } : current);
++      }, [api]);
++
++      const start = useCallback(async kind => {
++        if (digestGuard.current) return;
++        digestGuard.current = kind;
++        setDigestBusy(kind);
++        setNotice('');
++        setError('');
++        try {
++          const result = await api.startDigest(kind, status);
++          setNotice(result.message);
++        } catch (reason) {
++          setError(reason && reason.message ? reason.message : '无法打开新对话。');
++        } finally {
++          digestGuard.current = '';
++          setDigestBusy('');
++        }
++      }, [api, status]);
++
++      const llm = status && status.llm ? status.llm : {
++        enabled: false, allowed_sources: [],
++        model: { provider: '', model: '', label: '', source: 'dsh' },
++        default: { provider: '', model: '', label: '' },
++        bridge: { available: false, reason: 'not_injected' },
++      };
++      const model = llm.model || {};
++      const fallback = llm.default || {};
++      const initial = useMemo(() => ({
++        enabled: Boolean(llm.enabled),
++        allowDsh: Array.isArray(llm.allowed_sources) && llm.allowed_sources.indexOf('dsh') >= 0,
++        modelKey: model.source === 'configured' && model.provider && model.model
++          ? routeKey(model.provider, model.model) : FOLLOW,
++        modelLabel: model.label || '',
++        defaultLabel: fallback.label || '',
++      }), [llm.enabled, JSON.stringify(llm.allowed_sources),
++        model.provider, model.model, model.label, model.source, fallback.label]);
++
++      if (loading && !status) {
++        return h('div', { style: S.page }, h('div', { style: S.wrap },
++          h('h1', { style: S.h1 }, '本地记忆'),
++          h('p', { style: S.sub }, '正在读取本机台账…')));
+       }
+ 
+-      const row = (label, value) => html`
+-        <div style=${{display: 'flex', justifyContent: 'space-between', gap: '12px', padding: '4px 0', fontSize: '13px'}}>
+-          <span style=${{color: 'var(--dsw-alias-label-secondary)'}}>${label}</span>
+-          <span style=${{fontVariantNumeric: 'tabular-nums'}}>${value}</span>
+-        </div>`;
+-
+-      const card = (children) => html`
+-        <section style=${{border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '8px', padding: '14px 16px', marginBottom: '14px'}}>${children}</section>`;
+-
+-      const heading = (value) => html`<h2 style=${{fontSize: '13px', fontWeight: 600, margin: '0 0 10px'}}>${value}</h2>`;
+-
+-      const inputStyle = { fontSize: '13px', padding: '5px 8px', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: '6px', background: 'transparent', color: 'inherit', width: '100%', boxSizing: 'border-box' };
+-      const labelStyle = { fontSize: '12px', color: 'var(--dsw-alias-label-secondary)', display: 'block', marginBottom: '4px' };
+-      const hintStyle = { fontSize: '12px', color: 'var(--dsw-alias-label-secondary)', margin: '0 0 12px' };
+-      const primaryStyle = { padding: '7px 14px', borderRadius: '6px', border: 'none', background: 'var(--dsw-alias-interactive-bg-primary, #3b6cf6)', color: '#fff', fontSize: '13px' };
+-      const secondaryStyle = { padding: '7px 14px', borderRadius: '6px', border: '1px solid var(--dsw-alias-border-l1)', background: 'transparent', color: 'inherit', fontSize: '13px' };
+-      const overlayStyle = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 };
+-
+-      return function AimemMemoryPanel() {
+-        useLanguage();
+-        const [status, setStatus] = useState(null);
+-        const [failure, setFailure] = useState(null);
+-        const [busy, setBusy] = useState(false);
+-        const [note, setNote] = useState(null);
+-        const [draft, setDraft] = useState(null);
+-        const [confirming, setConfirming] = useState(null);
+-
+-        const load = useCallback(async (signal) => {
+-          try {
+-            const value = await call({ action: 'status' }, signal);
+-            if (signal?.aborted) return;
+-            setStatus(value);
+-            setDraft((current) => current && current.dirty ? current : {
+-              dirty: false,
+-              enabled: value?.llm?.enabled === true,
+-              provider: value?.llm?.provider || '',
+-              model: value?.llm?.model || '',
+-              sources: Array.isArray(value?.llm?.allowed_sources) && value.llm.allowed_sources.length > 0
+-                ? value.llm.allowed_sources.join(',') : 'dsh',
+-              threshold: String(value?.llm?.auto_promote_threshold ?? 0),
+-            });
+-            setFailure(null);
+-          } catch (error) {
+-            if (!signal?.aborted) setFailure(error instanceof Error ? error.message : String(error));
+-          }
+-        }, []);
+-
+-        useEffect(() => {
+-          const controller = new AbortController();
+-          void load(controller.signal);
+-          return () => controller.abort();
+-        }, [load]);
+-
+-        const edit = (field) => (event) => {
+-          const value = event.target.type === 'checkbox' ? event.target.checked : event.target.value;
+-          setDraft((current) => ({ ...current, [field]: value, dirty: true }));
+-        };
+-
+-        const save = async () => {
+-          if (!draft) return;
+-          setBusy(true);
+-          setNote(null);
+-          try {
+-            await call({
+-              action: 'saveLlm',
+-              llm: {
+-                enabled: draft.enabled === true,
+-                provider: String(draft.provider || '').trim(),
+-                model: String(draft.model || '').trim(),
+-                allowed_sources: String(draft.sources || '').split(/[,\s]+/u).filter(Boolean),
+-                auto_promote_threshold: Number(draft.threshold || 0),
+-              },
+-            });
+-            setNote(t('saved'));
+-            setDraft((current) => ({ ...current, dirty: false }));
+-            await load(undefined);
+-          } catch (error) {
+-            setNote(t('saveFailed') + ': ' + (error instanceof Error ? error.message : String(error)));
+-          } finally {
+-            setBusy(false);
+-          }
+-        };
+-
+-        const confirmSend = async () => {
+-          const action = confirming;
+-          setConfirming(null);
+-          if (action === null) return;
+-          setBusy(true);
+-          setNote(t('sending'));
+-          try {
+-            const outcome = await startDigest(action);
+-            setNote(outcome?.text ? outcome.text : t('started'));
+-            await load(undefined);
+-          } catch (error) {
+-            setNote(String(error instanceof Error ? error.message : error));
+-          } finally {
+-            setBusy(false);
+-          }
+-        };
+-
+-        const disabled = busy || !draft;
+-
+-        return html`
+-          <div style=${{padding: '28px 32px', maxWidth: '780px', margin: '0 auto', overflowY: 'auto', height: '100%', boxSizing: 'border-box'}}>
+-            <header style=${{marginBottom: '18px'}}>
+-              <div style=${{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px'}}>
+-                <h1 style=${{fontSize: '18px', fontWeight: 600, margin: 0}}>${t('title')}</h1>
+-                <button type="button" style=${secondaryStyle} disabled=${busy} onClick=${() => { void load(undefined); }}>${t('refresh')}</button>
+-              </div>
+-              <p style=${{...hintStyle, margin: '6px 0 0'}}>${t('subtitle')}</p>
+-            </header>
+-
+-            ${failure ? card(html`<div style=${{fontSize: '13px'}}>${t('error')}: ${failure}</div>`) : null}
+-
+-            ${card(html`
+-              <h2 style=${{fontSize: '13px', fontWeight: 600, margin: '0 0 8px'}}>${t('statusTitle')}</h2>
+-              ${row(t('memories'), status?.memories ?? t('none'))}
+-              ${row(t('evidence'), status?.evidence ?? t('none'))}
+-              ${row(t('vectors'), status?.vectors ?? t('none'))}
+-              ${row(t('emails'), status?.emails ?? t('none'))}
+-              ${row(t('lastSync'), status?.last_sync || t('none'))}
+-              ${row(t('conflicts'), status?.conflicts ?? t('none'))}
+-            `)}
+-
+-            ${card(html`
+-              ${heading(t('llmTitle'))}
+-              <label style=${{display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', marginBottom: '4px'}}>
+-                <input type="checkbox" checked=${draft?.enabled === true} onChange=${edit('enabled')} disabled=${disabled} />
+-                ${t('llmEnabled')}
+-              </label>
+-              <p style=${hintStyle}>${t('llmHint')}</p>
+-              <div style=${{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px'}}>
+-                <div><span style=${labelStyle}>${t('provider')}</span><input style=${inputStyle} value=${draft?.provider ?? ''} onChange=${edit('provider')} placeholder="beacon-1" disabled=${disabled} /></div>
+-                <div><span style=${labelStyle}>${t('model')}</span><input style=${inputStyle} value=${draft?.model ?? ''} onChange=${edit('model')} placeholder="deepseek-v4.1-flash" disabled=${disabled} /></div>
+-                <div><span style=${labelStyle}>${t('sources')}</span><input style=${inputStyle} value=${draft?.sources ?? ''} onChange=${edit('sources')} placeholder="dsh" disabled=${disabled} /></div>
+-                <div><span style=${labelStyle}>${t('threshold')}</span><input style=${inputStyle} value=${draft?.threshold ?? ''} onChange=${edit('threshold')} placeholder="0" disabled=${disabled} /></div>
+-              </div>
+-              <p style=${hintStyle}>${t('sourcesHint')}</p>
+-              <button type="button" style=${primaryStyle} disabled=${disabled} onClick=${() => { void save(); }}>${busy ? t('saving') : t('save')}</button>
+-            `)}
+-
+-            ${card(html`
+-              ${heading(t('actionTitle'))}
+-              <div style=${{display: 'flex', gap: '10px', flexWrap: 'wrap'}}>
+-                <button type="button" style=${primaryStyle} disabled=${busy} onClick=${() => setConfirming('initialize')}>${t('initButton')}</button>
+-                <button type="button" style=${secondaryStyle} disabled=${busy} onClick=${() => setConfirming('incremental')}>${t('incrButton')}</button>
+-              </div>
+-              <p style=${{...hintStyle, margin: '10px 0 0'}}>${t('initHint')}</p>
+-              <p style=${{...hintStyle, margin: '4px 0 0'}}>${t('incrHint')}</p>
+-              ${note ? html`<p style=${{fontSize: '12px', margin: '10px 0 0'}}>${note}</p>` : null}
+-            `)}
+-
+-            ${confirming === null ? null : html`
+-              <div style=${overlayStyle} role="dialog" aria-modal="true">
+-                <div style=${{background: 'var(--dsw-alias-bg-l1, #fff)', color: 'inherit', borderRadius: '10px', padding: '20px', width: 'min(680px, 90vw)', maxHeight: '80vh', overflowY: 'auto', boxShadow: '0 12px 40px rgba(0,0,0,0.25)'}}>
+-                  <h3 style=${{fontSize: '14px', fontWeight: 600, margin: '0 0 8px'}}>${t('sendTitle')}</h3>
+-                  <p style=${{fontSize: '12px', color: 'var(--dsw-alias-label-secondary)', margin: '0 0 10px'}}>${t('sendHint')}</p>
+-                  <pre style=${{whiteSpace: 'pre-wrap', fontFamily: 'inherit', fontSize: '12.5px', lineHeight: 1.55, margin: '0 0 14px', padding: '12px', background: 'var(--dsw-alias-bg-l2, rgba(0,0,0,0.04))', borderRadius: '8px'}}>${instructionFor(confirming, t)}</pre>
+-                  <div style=${{display: 'flex', gap: '10px', justifyContent: 'flex-end'}}>
+-                    <button type="button" style=${secondaryStyle} onClick=${() => setConfirming(null)}>${t('cancel')}</button>
+-                    <button type="button" style=${primaryStyle} onClick=${() => { void confirmSend(); }}>${t('send')}</button>
+-                  </div>
+-                </div>
+-              </div>`}
+-          </div>`;
+-      };
++      return h('div', { style: S.page },
++        h('div', { style: S.wrap },
++          h('div', { style: S.sectionHead },
++            h('div', null,
++              h('h1', { style: S.h1 }, '本地记忆'),
++              h('p', { style: S.sub }, '本机台账、证据与向量；LLM 只在你允许的来源上抽取。')),
++            h('button', { style: S.button, onClick: refresh, disabled: loading }, loading ? '刷新中…' : '刷新')),
++
++          error ? h(ErrorBanner, { text: error }) : null,
++          notice ? h('div', { style: S.banner }, notice) : null,
++          status && status.stale_runtime ? h('div', {
++            style: { ...S.banner, borderLeft: '3px solid ' + DANGER, color: DANGER },
++            role: 'alert',
++          }, '插件代码在本进程启动后被修改，当前服务仍在运行旧代码（指纹 '
++            + (status.code_fingerprint || '?') + ' ≠ 磁盘 ' + (status.disk_fingerprint || '?')
++            + '）。请重启 aimem 插件或 DSH 使新代码生效；重启前同步结果可能不符合最新配置。') : null,
++
++          h('section', { style: S.section },
++            h('div', { style: S.sectionHead },
++              h('h2', { style: S.h2 }, '状态'),
++              h('span', { style: S.hint }, status && status.home ? status.home : '')),
++            h('div', { style: S.grid },
++              h(Card, { label: '结论记忆', value: status ? status.active : '—', hint: '已生效，可被召回' }),
++              h(Card, { label: '候选', value: status ? status.candidates : '—', hint: '等待晋级或被否决' }),
++              h(Card, { label: '证据', value: status ? status.evidence : '—', hint: '原文摘录条数' }),
++              h(Card, {
++                label: '向量覆盖', value: status ? status.embedded_active + '/' + status.active : '—',
++                hint: status ? pct(status.embedded_active, status.active) + '（本地 BGE）' : '',
++              }),
++              h(Card, {
++                label: '邮件授权', value: status && status.outlook && status.outlook.enabled ? '已授权' : '未授权',
++                hint: status && status.outlook && status.outlook.enabled
++                  ? status.outlook.folders + ' 个文件夹'
++                  : '需先在本机授权文件夹',
++              }),
++              h(Card, {
++                label: '待裁决冲突', value: status ? status.conflicts : '—',
++                tone: status && status.conflicts ? DANGER : TEXT, hint: '并列保留，不自动裁决',
++              })),
++            h('p', { style: S.note },
++              '上次成功同步：' + (status ? fmtTime(status.last_success_at) : '—')
++              + (status && status.last_error ? '；最近错误：' + status.last_error : '')
++              + '。回填起点：' + (status && status.outlook && status.outlook.history_from
++                ? status.outlook.history_from : '未设置（只扫最近 ' + (status ? status.sync_days : 3) + ' 天）') + '。'),
++            status && status.outlook && status.outlook.last_run
++              ? h(MailRunSummary, { run: status.outlook.last_run }) : null),
++
++          h('section', { style: S.section },
++            h('div', { style: S.sectionHead },
++              h('h2', { style: S.h2 }, 'LLM 消化'),
++              h('span', { style: S.hint }, '模型来自 DSH 目录；关闭时只跑规则与本地向量')),
++            status ? h(LlmForm, {
++              initial, catalog,
++              onRefreshModels: () => loadCatalog(true),
++              onSave: saveLlm,
++            }) : null),
++
++          h('section', { style: S.section },
++            h('div', { style: S.sectionHead },
++              h('h2', { style: S.h2 }, '消化'),
++              h('span', { style: S.hint }, '点击后打开新对话，指令已填进输入框，确认后按 Enter 发送')),
++            h('div', { style: S.big },
++              h('button', {
++                style: { ...S.primary, opacity: digestBusy ? .6 : 1 },
++                disabled: Boolean(digestBusy),
++                onClick: () => start('initialize'),
++              }, digestBusy === 'initialize' ? '正在打开…' : '初始化消化'),
++              h('button', {
++                style: { ...S.ghost, opacity: digestBusy ? .6 : 1 },
++                disabled: Boolean(digestBusy),
++                onClick: () => start('incremental'),
++              }, digestBusy === 'incremental' ? '正在打开…' : '增量消化')),
++            h('p', { style: S.note },
++              '初始化 = 访谈：先问你这次消化哪些来源、Outlook 从哪开始回填、要不要建每日任务，收到回答后跑一次完整消化。'
++              + '增量 = 执行：不提问，直接 sync_now(include_outlook=true) 并只回报统计；这段指令也可以直接用作定时任务的 prompt。'),
++            h('p', { style: S.note },
++              '两个按钮都只是把指令填进新对话的输入框，不会替你发送；发送前可以改。')),
++
++          h('div', { style: S.divider }),
++          h('p', { style: S.note },
++            '聊天里仍然可以直接说「记住…」「上次说好的…」，或输入 ',
++            h('span', { style: S.kbd }, MARK), ' 作为显式召回入口。'),
++        ));
+     }
+ 
+     return {
+-      inject: ['slots', 'locale', 'connection'],
++      name: 'aimem',
++      inject: ['inputTriggers', 'connection', 'slots', 'locale', 'uiWorkspace'],
+       apply(ctx) {
+-        const React = require('react');
+-        const html = (require('htm').default ?? require('htm'))(React.createElement);
+-        const call = createAdminClient(ctx.connection);
+-        const t = ctx.locale.bind(NS);
+-
+-        // ---- @aimem inline trigger (kept: it is a text marker, not a panel) ----
+-        const source = {
++        const candidate = { name: 'aimem', label: MARK, description: 'Search personal memory' };
++        ctx.effect(() => ctx.inputTriggers.registerSource({
+           trigger: '@',
+           name: 'aimem-memory',
+           order: 1,
+           showGroupTitle: false,
+-          candidates(_session, { query, quoted, drilled, signal }) {
++          async candidates(_session, { query, quoted, drilled, signal }) {
+             if (signal.aborted || quoted || drilled || !query) return [];
+-            return name.startsWith(query.toLowerCase()) ? [candidate] : [];
++            return 'aimem'.startsWith(query.toLowerCase()) ? [candidate] : [];
+           },
+           onPick({ candidate: picked, action }) {
+-            if (action !== 'pick' || picked.name !== name) return undefined;
+-            return { text: marker + ' ' };
++            if (action !== 'pick' || picked.name !== 'aimem') return undefined;
++            return { text: MARK + ' ' };
++          },
++        }), 'aimem: @ source');
++
++        ctx.effect(() => ctx.locale.register(NS, {
++          zh: { panel: '本地记忆' },
++          en: { panel: 'Memory' },
++        }), 'aimem: dictionaries');
++        const t = ctx.locale.bind(NS);
++
++        const call = async (request, signal) => {
++          const reply = await ctx.connection.rpc.call('/api', 'aimem/admin', { args: { request } }, signal);
++          if (!reply || reply.ok !== true) {
++            const failure = reply && reply.error;
++            const code = failure && (failure.code || failure.message);
++            throw new Error(ERROR_TEXT[code] || (failure && failure.message) || '本地记忆服务不可用。');
++          }
++          const value = reply.value;
++          if (!value || value.ok !== true) {
++            const code = value && value.error;
++            throw new Error(ERROR_TEXT[code] || (code ? String(code) : '本地记忆操作失败。'));
++          }
++          return value.result;
++        };
++
++        const api = {
++          status: () => call({ action: 'status' }),
++          models: options => call({ action: 'models', ...options && options.refresh ? { refresh: true } : {} }),
++          saveLlm: async payload => {
++            const result = await call({ action: 'saveLlm', payload });
++            return result.llm;
++          },
++          startDigest: async (kind, status) => {
++            const prompt = kind === 'initialize'
++              ? buildInitializePrompt(status)
++              : buildIncrementalPrompt();
++            ctx.uiWorkspace.startSession(undefined, { prompt, whenDraftExists: 'replace' });
++            return {
++              message: kind === 'initialize'
++                ? '已请求打开新对话并填入「初始化消化」指令；确认后按 Enter 发送。若没有跳转，请先确认当前工作区可用。'
++                : '已请求打开新对话并填入「增量消化」指令；确认后按 Enter 发送。若没有跳转，请先确认当前工作区可用。',
++            };
+           },
+         };
+-        ctx.inject(['inputTriggers'], (scoped) => {
+-          try {
+-            scoped.effect(() => scoped.inputTriggers.registerSource(source), 'aimem: @ source');
+-          } catch (_error) {
+-            // A conflicting registration must not take the panel down.
+-          }
+-        });
+-
+-        ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'aimem: dictionaries');
+-
+-        /**
+-         * Open a fresh chat, fill the instruction into its composer and send it.
+-         * The draft is the host's own channel: requestDraftInitialization puts
+-         * the text into the real composer, then submit('queue','click') runs the
+-         * same admission path as the Enter key. A session whose inputs are not
+-         * mounted yet is retried while the navigation settles.
+-         */
+-        const startDigest = async (action, attempt = 0) => {
+-          const instruction = instructionFor(action, t);
+-          const workspace = ctx.get('uiWorkspace');
+-          const conversation = ctx.get('conversation');
+-          const sessions = ctx.get('sessions');
+-          if (!workspace || !conversation || !sessions) throw new Error('conversation services unavailable');
+-          workspace.startSession(undefined, { prompt: instruction, clearPreviousDraft: true });
+-          try {
+-            ctx.layout?.selectPanel(null);
+-          } catch (_error) {
+-            // Returning to the chat is cosmetic; the draft path still works.
+-          }
+-          const sessionId = workspace.mainReference?.sessionId;
+-          const binding = sessionId === undefined ? undefined : sessions.binding(sessionId);
+-          if (sessionId === undefined || binding === undefined) {
+-            if (attempt < 6) {
+-              await new Promise(resolve => setTimeout(resolve, 120));
+-              return startDigest(action, attempt + 1);
+-            }
+-            return { text: t('started') };
+-          }
+-          if (attempt === 0) conversation.input.requestDraftInitialization(binding, { prompt: instruction, clearPreviousDraft: true });
+-          conversation.input.for(binding.ctx).submit('queue', 'click');
+-          return { text: t('started') };
+-        };
+-
+-        // ---- sidebar entry ----
++
++        ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
++          name: 'main', key: 'aimem', locale: NS,
++          inject: () => ({ api }),
++        }, MemoryPanel)), 'aimem: main panel');
++
+         ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+-          name: 'sidebar.panellist',
+-          id: PANEL_ID,
+-          order: 10,
+-          label: () => ctx.locale.resolveText({ zh: zh.panel, en: en.panel }),
+-          locale: NS,
+-        }, PanelIcon)), 'aimem: sidebar entry');
+-
+-        // ---- main panel ----
+-        const MemoryPanel = createMemoryPanel(React, html, call, ctx.locale, t, startDigest);
+-        ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
+-          name: 'main',
+-          key: PANEL_ID,
+-          locale: NS,
+-        }, MemoryPanel)), 'aimem: main panel');
++          name: 'sidebar.panellist', id: 'aimem', order: 10, locale: NS,
++          label: () => t('panel'),
++        }, MemoryIcon)), 'aimem: sidebar entry');
+       },
+     };
+   },
+
+====================================================================================================
+### FILE: README.md
+====================================================================================================
+# EOL: old=CRLF new=LF; old_final_newline=True new_final_newline=False
+--- a/README.md
++++ b/README.md
+@@ -4,69 +4,65 @@
+ 
+ 本地 BGE 运行时已随包提供（`embed/bin/llama-server.exe` + `embed/bge-small-zh-v1.5-q8_0.gguf`，512 维、CLS pooling）。向量化时插件仅在本机回环地址临时启动服务，结束后退出；不需要另外下载模型、安装 Python 包或联网。插件 `status` 的 `bundled_bge` 应为 `true`，同步回执的 `vector_index_ready` 应为 `true`。
+ 
++## 左侧「本地记忆」面板（0.1.23）
++
++安装后在左侧栏点「本地记忆」，主区打开面板：
++
++- **状态区**：结论记忆、候选、证据、向量覆盖、邮件授权、上次同步、待裁决冲突。只读，不触发同步。
++- **LLM 消化区**：模型下拉，选项来自 DSH 的模型目录（`ctx.llm.listProviders()` + `listModels()`），首项是「跟随 DSH 当前模型」；另有启用开关和只允许 DSH 会话外发。保存后只写本机 `config.json` 的消化偏好和可选的 `provider/model` pin；这里没有 Base URL 或密钥输入。
++- **消化区**：两个按钮，都会新开一个对话并把完整指令填进输入框；确认后按 Enter 发送。
++  - **初始化消化**：访谈式。模型先问三件事（这次消化哪些来源、Outlook 从哪开始回填、要不要建每日任务），你按编号回答后它才执行一次完整消化：`configure_sources` → `sync_now(include_outlook=…)` → 需要时 `configure_llm` → 需要时 `schedule_create` → 给确认清单。提示词不含客户名、写死日期或本机路径。
++  - **增量消化**：执行式。不问问题，直接 `sync_now(include_outlook=true)`，只回报统计与剩余进度。这段指令原文就是给定时任务用的 prompt。
++
++`/aimem` 斜杠文档面板已在 0.1.23 移除；需要看某个文件时，直接在对话里描述路径和要查的内容，模型会按需调用本地文档工具。`@aimem` 仍保留，作为显式召回入口。
++
+ ## 导入与使用
+ 
+-1. **全新安装**：Harness → 插件 → 添加插件 → 安装第三方插件，填写 `aimem-memory-0.1.23-win-x64.tgz` 的绝对路径，不用解压。
++1. **全新安装**：Harness → 插件 → 添加插件 → 安装第三方插件，填写 `local-aimem-memory-0.1.23.tgz` 的绝对路径，不用解压。
+ 2. **覆盖升级（避免 Windows 文件占用 `EPERM`）**：完全退出 DSH Desktop 后执行（或先在 UI 卸载旧版、重启 Desktop 后再装新包）：
++
+    ```powershell
+    dsh plugin --profile desktop remove @local/aimem-memory
+-   dsh plugin --profile desktop add '<绝对路径>\aimem-memory-0.1.23-win-x64.tgz'
++   dsh plugin --profile desktop add '<绝对路径>\local-aimem-memory-0.1.23.tgz'
+    ```
+-3. 直接说「增量同步一次本地记忆，只报统计」；@aimem 仍是可选快捷入口，不是权限控制。同步不会创建定时任务。
+-4. `mcp__aimem_local__status` 可看最后一次尝试、最后成功、无变化、部分失败、向量与偏好快照状态。模型可用 `recall` 查本机台账原文；邮件只能点名读（`email_search` / `email_read` / `email_ingest`）。已有旧 MCP 不受这份配置控制。
++
++3. 打开左侧「本地记忆」面板；先看状态，再决定「初始化消化」或「增量消化」。
++4. 直接说「增量同步一次本地记忆，只报统计」也可以；`@aimem` 是可选快捷入口，不是权限控制。同步不会自动创建定时任务。
++5. `mcp__aimem_local__status` 可看最后一次尝试、最后成功、无变化、部分失败、向量与偏好快照状态。模型可用 `recall` 查本机台账原文；邮件只能点名读（`email_search` / `email_read` / `email_ingest`）。已有旧 MCP 不受这份配置控制。
+ 
+ 本包提供 `remember` 与 `recall` 工具：明确表达偏好、要求或事实时可通过 `remember` 即时入库；普通对话里提到此前聊过、决定过、约定过的事或已消化入库的邮件时，由模型自行决定调用 `recall`（融合字面/FTS5、本地 BGE 向量、图谱邻域并按来源去重），返回最多三条带出处原文与已生效结论。**被引用的原文会进入当前对话、随会话保存，并跟着分享或导出一起走**，和把内容贴进聊天是同一种代价。未入库的 Outlook 邮件仍需本地选定文件夹后再同步或点名读取。是否调用取决于模型判断，不是硬性保证。升级不改写配置，也不删除本地台账。
+ 
+-本机 CLI 可按证据查询；同步回执的 `vector_index_ready` 仅表示本地索引刷新成功，不代表聊天授权。
++## 本机文档（按需，无面板）
+ 
+-### 实体与关系（0.1.22）
+-
+-同步时可用你自己的模型从会话里抽实体与有向关系，落进派生图谱。本体是封闭的（项目、人、系统、表、字段、文档），关系也是封闭的（参与、负责、依赖、确认、改期、引用）；不做开放域抽取。每条实体和关系必须带逐字原句，原句在原文里找不到就整条丢弃；关系两端必须同时是本次抽到的实体。实体只做字面归一（大小写、空白、NFC）和显式别名，**不做相似度自动合并、不做后缀裁剪**（“客户A中心”不会并成“CAC”）。冲突并列保留，不裁决成唯一结论。抽取结果是派生数据：证据被删，边随之消失；图谱只重建不手改。
+-
+-用哪个模型由你定：默认跟随 `~/.aimem/config.json` 的 `llm.provider` / `llm.model`，可从 DSH 供应商注册表解析 baseURL 和 key（key 只在内存里，不写进 aimem 配置）。单次换模型用 `sync_now(provider="…", model="…")`，结果按模型分别记账、并列保留。不想把会话发给模型，就把 `llm.enabled` 设为 false（默认关闭；插件尊重你的配置，不会自己打开）。注意：开启 `llm.enabled` 后，**被动每日同步也会执行 `llm_extract` / `kg_extract`，会产生模型调用费用**。抽取失败自动退回规则关系，不影响同步。
+-
+-云端抽取默认不发送任何来源。只需在现有 `llm` 配置中加 `"allowed_sources": ["dsh"]`（例：只允许 DSH），并设 `"enabled": true`。允许项的粒度是采集源；请勿把混有不应外发内容的采集源加入。Outlook 与通用 xlsx 不允许走这条抽取路径。模型抽出的事实先以 `candidate` 写入，其中由模型自报置信度 `>= 0.9` 且原文引句校验通过的事实会在 `digest` 时**自动晋级为 `active`**（进入 `recall` 的 `memory` 段，但**不会**注入偏好快照），低置信候选保留为 `candidate`；可通过 `auto_promote_threshold` 或配置收紧，不要求人工审核。旧偏好快照会在新版本中失效，下一次同步重建。
+-
+-图谱支持只读 `memory_graph(evidence_only=True)` 在聊天中按需查询，也可用于本地关系排查、核对原句和导出：例如 `aimem graph --node "报价系统" --rel "依赖" --depth 2 --evidence-only`。普通聊天的 `recall` 同时融合 1–2 跳图谱邻域与证据/台账检索。
+-
+-### 偏好快照
+-
+-同步会把台账里 `偏好` 谓词的事实归成三个字段——语言、详略、回答顺序——写进 `~/.aimem/prompt-preferences.json`。宿主每次组装会话前重读这个文件，所以新会话立即生效。快照里只有这三条短指令，不含原句；“这次用英文”这类临时指令不进台账，自然也不进快照。把 `preferences.enabled` 设为 false 后写空文本，不再注入。
+-
+-## 侧栏面板（0.1.23 起）
+-
+-左侧栏的插件区多了一项 **本地记忆**，点开是 aimem 主面板，四块内容：
+-
+-- **状态**：结论记忆 / 证据 / 向量覆盖 / 邮件授权（几个文件夹、recent_only 还是 backfill）/ 上次成功同步 / 待裁决冲突。
+-- **LLM 消化**：开关、供应商、模型、允许外发来源、自动晋级阈值。保存只写 `config.json` 的 `llm` 块，不动 Outlook 授权和台账；允许外发来源仅限 `dsh`，Outlook 和本地文档不给走。密钥不落盘，由 DSH 供应商注册表在内存里解析。
+-- **初始化消化**：弹窗先给你看完整的问答指令，点确定后新开一个对话、把指令填进输入框并自动发送。对话里模型会先问四组问题（消化哪些来源 / Outlook 从哪里开始扫 / 要不要开 LLM / 要不要建定时任务），你答完回「开始」它才执行 `configure_sources`。
+-- **增量消化**：同样先弹窗确认，然后新开对话自动发送，模型只调一次 `sync_now(include_outlook=true)` 并回报统计。
+-
+-`/aimem-documents` 那个斜杠面板已在本版移除：`/aimem` 不再有可选项，本地文档证据只保留下面的命令行入口。`@aimem` 快捷文本仍然可用。
+-
+-## 本地文档证据（仅命令行）
+-
+-0.1.23 起本地文档没有图形面板，只有命令行入口。源文件不上传、不调用模型、不进主库。
+-
+-### PowerShell 入口
+-
+-用 DSH Host 上的 Harness Python 3.12 和插件目录里的 `plugin_runtime.py`。以下 `$python`、`$pluginRuntime` 填实际绝对路径；`$store` 指向自己创建的专用空目录，放在源目录之外，不使用共享网盘。
++0.1.23 不再提供 `/aimem-documents` 输入源和文档面板。需要预览、索引或检索本机文档时，在对话里说清路径和目的，让模型调用工具；也可以直接用命令行：
+ 
+ ```powershell
+ & $python -I -S -B $pluginRuntime documents --help
+ & $python -I -S -B $pluginRuntime documents file $file
+-# 例如选取 Excel 的第 1 个工作表 A1:L20（工作表、行列编号均从 1 开始）
+ & $python -I -S -B $pluginRuntime documents file $xlsx --xlsx-window 1 1 1 20 12
+ & $python -I -S -B $pluginRuntime documents file $file --save --project '示例' --store $store
+ & $python -I -S -B $pluginRuntime documents directory $folder --project '示例' --store $store
+-& $python -I -S -B $pluginRuntime documents directory $folder --apply --project '示例' --store $store
+ & $python -I -S -B $pluginRuntime documents search 'UAT 日期是哪天？' --project '示例' --store $store
+ & $python -I -S -B $pluginRuntime documents retract $candidateId --project '示例' --store $store
+ ```
+ 
+ 仅在交互式终端输入 `yes` 后写入；预览不建库。目录只看当前层，先列新增、修改、删除；确认后索引新增或修改，未变跳过，失败可重试。旧摘录和被删除文件的摘录不会自动撤回。支持 UTF-8 文本/Markdown、Word 正文、文本 PDF（无 OCR）、受限大小的 XLSX（仅可见单元格，公式只读缓存）。返回最多三条摘录，带行、段落、页或单元格定位。索引只保存受限摘录，不是对整份文件的全文保证。
+ 
+-不改源文件，不上传，不调用模型，不做摘要或判断，不进主库或 Dreaming。存储是独立 SQLite，包含被确认的原文摘录和路径，不应共享该数据库。撤回影响后续检索，不会清除旧输出或备份。文件查证须显式打开面板。
++不改源文件，不上传，不调用模型，不做摘要或判断，不进主库或 Dreaming。存储是独立 SQLite，包含被确认的原文摘录和路径，不应共享该数据库。撤回影响后续检索，不会清除旧输出或备份。
++
++## 实体与关系
++
++同步时可用你自己的模型从会话里抽实体与有向关系，落进派生图谱。本体是封闭的（项目、人、系统、表、字段、文档），关系也是封闭的（参与、负责、依赖、确认、改期、引用）；不做开放域抽取。每条实体和关系必须带逐字原句，原句在原文里找不到就整条丢弃；关系两端必须同时是本次抽到的实体。实体只做字面归一（大小写、空白、NFC）和显式别名，**不做相似度自动合并、不做后缀裁剪**（“华东客户中心”不会并成“华东”）。冲突并列保留，不裁决成唯一结论。抽取结果是派生数据：证据被删，边随之消失；图谱只重建不手改。
++
++模型来自 DSH 的模型目录，不由 aimem 维护凭据：面板里可以选「跟随 DSH 当前模型」（默认，DSH 换模型下一次消化就生效），也可以固定目录里的任意 `provider/model`。调用由宿主 `ctx.llm` 执行；aimem 只保存路由名，不保存 Base URL 或 API Key。每次抽到的结论按实际 `provider/model` 记账，换模型就是新一批，旧批次并存。不想把会话发给模型，就把 `llm.enabled` 设为 false（默认关闭；插件尊重你的配置，不会自己打开）。注意：开启 `llm.enabled` 后，**被动每日同步也会执行 `llm_extract` / `kg_extract`，会产生模型调用费用**。抽取失败自动退回规则关系，不影响同步。
++
++云端抽取默认不发送任何来源。面板勾选「只允许 DSH 会话外发」等价于 `"allowed_sources": ["dsh"]`；允许项的粒度是采集源，请勿把混有不应外发内容的采集源加入。Outlook 与通用 xlsx 不允许走这条抽取路径。模型抽出的事实先以 `candidate` 写入，其中由模型自报置信度 `>= 0.9` 且原文引句校验通过的事实会在**每次 `sync` 收尾自动晋级为 `active`**（进入 `recall` 的 `memory` 段，但**不会**注入偏好快照），低置信候选保留为 `candidate`。这里不要求人工审核，也没有面板开关；`config.json` 里的 `auto_promote_threshold` 只影响规则候选，默认 0。旧偏好快照会在新版本中失效，下一次同步重建。
++
++图谱支持只读 `memory_graph(evidence_only=True)` 在聊天中按需查询，也可用于本地关系排查、核对原句和导出：例如 `aimem graph --node "报价系统" --rel "依赖" --depth 2 --evidence-only`。普通聊天的 `recall` 同时融合 1–2 跳图谱邻域与证据/台账检索。
++
++## 偏好快照
++
++同步会把台账里 `偏好` 谓词的事实归成三个字段——语言、详略、回答顺序——写进 `~/.aimem/prompt-preferences.json`。宿主每次组装会话前重读这个文件，所以新会话立即生效。快照里只有这三条短指令，不含原句；“这次用英文”这类临时指令不进台账，自然也不进快照。把 `preferences.enabled` 设为 false 后写空文本，不再注入。
+ 
+ ## Outlook 与本地查询
+ 
+@@ -95,14 +91,12 @@
+ - aimem decision show CAC UAT：读已投影事项及状态，不发送给模型。
+ - aimem decision retract-evidence <evidence_id>：撤销这条证据对决策的影响，重导不会重新产生该影响；不删除历史原文。
+ 
+-要分批回填，用本地 `outlook select --history-from` 或在 email 配置增加 `"plugin_outlook_history_from": "2026-01-01T00:00:00+08:00"`（示例，按授权范围调整）。每次显式启用 Outlook 同步后，最多完成每目录一个前向窗口，并独立补扫已扫描过的最近 72 小时；`folders_pending` 与 `recheck_folders_pending` 分别表示待续跑。未配置起点时只扫近期邮件，每目录最多 50 封，不能视为历史回填。
++要分批回填，用本地 `outlook select --history-from` 或在 email 配置增加 `"plugin_outlook_history_from": "2026-01-01T00:00:00+08:00"`（示例，按授权范围调整）。每次显式启用 Outlook 同步后，最多完成每目录一个前向窗口，并独立扫已扫描过的最近 72 小时；`folders_pending` 与 `recheck_folders_pending` 分别表示待续跑。未配置起点时只扫近期邮件，每目录最多 50 封，不能视为历史回填。
+ 
+-项目规则默认留空，示例与阶段验收见[项目状态](../docs/STATUS.md)及 [OpenSpec 变更](../openspec/changes/vnext-chat-memory-sync/proposal.md)。只识别明确格式和配置来源；旧 active 不是正式结论，不自动猜普通邮件里的结论。
++## Regular 与定时任务
+ 
+-## Regular（用户管理，不自动切换）
++在验证你自己的隔离日程后，再选择 Regular 或现有 Windows 任务其中一个作为写入方。Regular 投递给模型，不保证工具执行。建议直接使用面板「增量消化」的指令原文：
+ 
+-在验证你自己的隔离日程后，再选择 Regular 或现有 Windows 任务其中一个作为写入方。Regular 投递给模型，不保证工具执行。建议提示：
+-
+-> 只调用一次 mcp__aimem_local__sync_now，传入 `include_outlook=false`，执行增量整理及已接入的消化（决策投影、图谱和向量刷新）；报告状态和计数，不读 Outlook 或返回原文，不创建或修改任务。
++> 请做一次本地记忆的增量消化，直接执行，不用问我。调用一次 sync_now(include_outlook=true)；返回 busy 就按 retry_after_ms 等一次再重试。只报告各来源与邮件的新增/跳过/错误数、向量补齐数、图谱变化和耗时；没有变化就说「无变化」。不要新建或修改定时任务，也不要删除任何记忆或证据。
+ 
+ 真正完成看同步回执及落库，不看模型回复。导入、卸载均不管理日程，也不删除本地数据库。
+
+
+# PART 2 — NEW FILES, complete content (create as-is; honor EOL metadata)
+
+====================================================================================================
+### NEW FILE (complete): aimem-admin.js
+====================================================================================================
+# EOL: LF; final_newline=True; content_lines=146
+import { spawn } from 'node:child_process'
+
+const MAX_REQUEST = 8192
+const MAX_RESPONSE = 512 * 1024
+const TIMEOUT_MS = 30000
+const PROVIDER_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/
+const MODEL_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,159}$/
+const error = (code) => ({ ok: false, error: code })
+
+function authorized(peer, signal, lifetime) {
+  return !lifetime.signal.aborted && peer?.principal?.kind === 'owner'
+    && peer.signal?.aborted === false && signal?.aborted === false
+}
+
+// A pin is a catalog route name only; endpoints and keys never enter the payload.
+function validPin(pin) {
+  if (pin === null) return true
+  if (!pin || typeof pin !== 'object' || Array.isArray(pin)) return false
+  const keys = Object.keys(pin)
+  if (keys.length !== 2 || !keys.includes('provider') || !keys.includes('model')) return false
+  return PROVIDER_SHAPE.test(pin.provider) && MODEL_SHAPE.test(pin.model)
+}
+
+// The model route belongs to the harness: a save carries preferences plus an optional pin.
+function validSave(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false
+  const keys = Object.keys(payload)
+  if (keys.some(k => !['enabled', 'allowed_sources', 'model'].includes(k))) return false
+  if (typeof payload.enabled !== 'boolean') return false
+  if (payload.model !== undefined && !validPin(payload.model)) return false
+  if (payload.allowed_sources !== undefined) {
+    const list = payload.allowed_sources
+    if (!Array.isArray(list) || list.length > 8 || list.some(x => x !== 'dsh')) return false
+  }
+  return true
+}
+
+export function createAdminHandler(run, readModels) {
+  const lifetime = new AbortController()
+  let busy = false
+  return {
+    dispose() { lifetime.abort() },
+    async admin(invocation, request, signal) {
+      const peer = invocation?.peer
+      if (!authorized(peer, signal, lifetime)) return error('forbidden')
+      if (!request || typeof request !== 'object' || Array.isArray(request)) return error('invalid_request')
+      if (Buffer.byteLength(JSON.stringify(request)) > MAX_REQUEST) return error('invalid_request')
+      const { action } = request
+      if (action === 'models') {
+        // A catalog read is side-effect free: it never starts Python and never holds the busy gate.
+        if (Object.keys(request).some(key => key !== 'action' && key !== 'refresh')
+          || (request.refresh !== undefined && typeof request.refresh !== 'boolean')) return error('invalid_request')
+        if (typeof readModels !== 'function') return error('unsupported')
+        try {
+          const result = await readModels({ refresh: request.refresh === true })
+          if (!authorized(peer, signal, lifetime)) return error('forbidden')
+          return { ok: true, result }
+        } catch {
+          return error('operation_failed')
+        }
+      }
+      if (action === 'status') {
+        if (Object.keys(request).length !== 1) return error('invalid_request')
+      } else if (action === 'saveLlm') {
+        if (Object.keys(request).length !== 2 || !validSave(request.payload)) return error('invalid_request')
+      } else {
+        return error('invalid_request')
+      }
+      if (busy) return error('busy')
+      busy = true
+      try {
+        const result = await run(action, request.payload, AbortSignal.any([signal, peer.signal, lifetime.signal]))
+        if (!result || result.ok !== true) {
+          return error(typeof result?.error === 'string' && /^[a-z_]{1,40}$/.test(result.error)
+            ? result.error : 'operation_failed')
+        }
+        if (!authorized(peer, signal, lifetime)) return error('forbidden')
+        return { ok: true, result }
+      } catch {
+        return error('operation_failed')
+      } finally {
+        busy = false
+      }
+    },
+  }
+}
+
+export function createAdminRunner(launch) {
+  return (action, payload, signal) => new Promise((resolve, reject) => {
+    signal.throwIfAborted()
+    const { command, args, env: launchEnv } = launch()
+    const env = {}
+    for (const [key, value] of Object.entries(process.env)) {
+      if (/^(systemroot|windir|temp|tmp|dsh_home|aimem_home)$/i.test(key)) env[key] = value
+    }
+    // The status read reports the harness model through this loopback bridge.
+    Object.assign(env, launchEnv || {})
+    const child = spawn(command, [...args, action === 'saveLlm' ? 'admin-set-llm' : 'admin-status'], {
+      shell: false, windowsHide: true, env, stdio: ['pipe', 'pipe', 'ignore'],
+    })
+    const chunks = []
+    let bytes = 0
+    let invalid = false
+    const stop = () => { invalid = true; child.kill() }
+    const timer = setTimeout(stop, TIMEOUT_MS)
+    signal.addEventListener('abort', stop, { once: true })
+    child.stdout.on('data', (chunk) => {
+      bytes += chunk.length
+      if (bytes > MAX_RESPONSE) stop()
+      else chunks.push(chunk)
+    })
+    child.stdin.on('error', stop)
+    child.on('error', () => { invalid = true })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', stop)
+      if (invalid || code !== 0) return reject(Error('aimem admin operation did not complete'))
+      try {
+        const text = Buffer.concat(chunks).toString('utf8').trim().split(/\r?\n/).pop()
+        resolve(JSON.parse(text))
+      } catch {
+        reject(Error('invalid aimem admin response'))
+      }
+    })
+    if (signal.aborted) stop()
+    else child.stdin.end(action === 'saveLlm' ? JSON.stringify(payload) : '')
+  })
+}
+
+export function adminService({ TypertRemoteService, Remote }, run, readModels) {
+  const handler = createAdminHandler(run, readModels)
+  const initializers = []
+  class AimemAdmin extends TypertRemoteService {
+    constructor(ctx) {
+      super(ctx, 'aimemAdmin', { namespace: 'aimem' })
+      for (const initialize of initializers) initialize.call(this)
+      ctx.on('dispose', () => handler.dispose())
+    }
+    admin(request, signal) { return handler.admin(this.ctx.invocation, request, signal) }
+  }
+  Remote(AimemAdmin.prototype.admin, {
+    kind: 'method', name: 'admin', static: false, private: false,
+    addInitializer: fn => initializers.push(fn),
+  })
+  return AimemAdmin
+}
+
+
+====================================================================================================
+### NEW FILE (complete): aimem-llm-bridge.js
+====================================================================================================
+# EOL: LF; final_newline=True; content_lines=354
+import { createServer } from 'node:http'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+
+// The plugin host owns the model route: every aimem model call is answered by the
+// harness LLM service, either on a pinned provider/model from the harness catalog
+// or on the model DSH currently selects. The Python runtime only receives this
+// loopback endpoint and a per-process token, never a credential.
+
+const MAX_BODY = 4 * 1024 * 1024
+const MAX_CONCURRENCY = 6
+const CALL_TIMEOUT_MS = 180000
+const CATALOG_TTL_MS = 60000
+const CATALOG_TIMEOUT_MS = 5000
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+const PROVIDER_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/
+const MODEL_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,159}$/
+
+/** One machine code the Python runtime can branch on. */
+class BridgeError extends Error {
+  constructor(code) {
+    super(code)
+    this.code = code
+  }
+}
+
+/** Read the harness model selection, tolerating a host without the service. */
+export function describeSelection(ctx) {
+  const service = ctx.get('agentDefaultModel')
+  if (!service || typeof service.currentSelection !== 'function') return undefined
+  try {
+    const selected = service.currentSelection()
+    if (!selected || typeof selected.provider !== 'string' || typeof selected.model !== 'string') return undefined
+    if (!selected.provider || !selected.model) return undefined
+    return { provider: selected.provider, model: selected.model }
+  } catch {
+    return undefined
+  }
+}
+
+/** One valid provider/model pin, or `undefined` when the request carries none. */
+export function readPin(payload) {
+  const raw = payload?.model
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new BridgeError('invalid_model')
+  const keys = Object.keys(raw)
+  if (keys.length !== 2 || !keys.includes('provider') || !keys.includes('model')) {
+    throw new BridgeError('invalid_model')
+  }
+  const provider = typeof raw.provider === 'string' ? raw.provider.trim() : ''
+  const model = typeof raw.model === 'string' ? raw.model.trim() : ''
+  if (!PROVIDER_SHAPE.test(provider) || !MODEL_SHAPE.test(model)) throw new BridgeError('invalid_model')
+  return { provider, model }
+}
+
+const MAX_PROVIDERS = 40
+const MAX_MODELS = 500
+const MAX_CATALOG_ID = 200
+
+/**
+ * Reject a catalog entry the way the llm service would, without trusting it.
+ * A route the save and chat validators would refuse must never reach the
+ * dropdown, or the user's pick would fail after it looked valid.
+ */
+function catalogModel(model) {
+  if (!model || typeof model.id !== 'string' || !model.id || model.id.length > MAX_CATALOG_ID) return undefined
+  if (!MODEL_SHAPE.test(model.id)) return undefined
+  const name = typeof model.name === 'string' && model.name ? model.name.slice(0, 120) : model.id
+  const entry = { id: model.id, name }
+  if (typeof model.description === 'string' && model.description) {
+    entry.description = model.description.slice(0, 400)
+  }
+  const badge = model.badge
+  if (badge && typeof badge.text === 'string' && badge.text) {
+    entry.badge = {
+      text: badge.text.slice(0, 40),
+      ...typeof badge.tone === 'string' && badge.tone ? { tone: badge.tone } : {},
+    }
+  }
+  return entry
+}
+
+function withDeadline(promise, ms) {
+  let timer
+  const deadline = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(new BridgeError('catalog_timeout')), ms)
+  })
+  return Promise.race([Promise.resolve(promise), deadline])
+    .finally(() => clearTimeout(timer))
+}
+
+/**
+ * Read the harness model catalog, cached for a short while.
+ * @param ctx - plugin context; `llm` is read per refresh so a restart heals itself.
+ * @param options.ttlMs - how long one snapshot stays fresh.
+ * @param options.timeoutMs - per-provider deadline; one slow provider must not hide the rest.
+ */
+export function createModelCatalog(ctx, options = {}) {
+  const ttl = Number.isFinite(options.ttlMs) ? options.ttlMs : CATALOG_TTL_MS
+  const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : CATALOG_TIMEOUT_MS
+  let cached
+  let inflight
+  let inflightGeneration = -1
+  let generation = 0
+
+  async function load() {
+    const selection = describeSelection(ctx)
+    const llm = ctx.get('llm')
+    if (!llm || typeof llm.listProviders !== 'function' || typeof llm.listModels !== 'function') {
+      return { available: false, reason: 'no_llm_service', providers: [], selection: selection || null }
+    }
+    let providers
+    try {
+      providers = llm.listProviders()
+    } catch {
+      return { available: false, reason: 'catalog_unavailable', providers: [], selection: selection || null }
+    }
+    // One slow provider must not delay the rest: every catalog is read concurrently
+    // and each has its own deadline.
+    const entries = await Promise.all((Array.isArray(providers) ? providers : [])
+      .slice(0, MAX_PROVIDERS)
+      .map(async (provider) => {
+        const id = typeof provider?.id === 'string' ? provider.id : ''
+        // Same rule as the pin validators: an id that cannot be saved is not offered.
+        if (!id || id.length > 80 || !PROVIDER_SHAPE.test(id)) return undefined
+        const entry = {
+          id, name: typeof provider?.name === 'string' && provider.name ? provider.name.slice(0, 120) : id,
+          models: [],
+        }
+        try {
+          const models = await withDeadline(llm.listModels(id), timeoutMs)
+          entry.models = (Array.isArray(models) ? models : [])
+            .slice(0, MAX_MODELS).map(catalogModel).filter(Boolean)
+        } catch (error) {
+          entry.error = error instanceof BridgeError ? error.code : 'unavailable'
+        }
+        return entry
+      }))
+    return {
+      available: true, providers: entries.filter(Boolean),
+      selection: selection || null, fetchedAt: Date.now(),
+    }
+  }
+
+  return {
+    /**
+     * @param refresh - drop the cached snapshot first (the panel refresh button).
+     * @returns the catalog; never rejects.
+     */
+    async read({ refresh = false } = {}) {
+      if (refresh) {
+        // A refresh supersedes an in-flight read: the old result must neither be
+        // returned nor re-cached, or the button would show the pre-refresh list.
+        generation += 1
+        cached = undefined
+      }
+      if (cached && Date.now() - cached.at < ttl) return cached.value
+      const current = generation
+      if (inflight && inflightGeneration === current) return inflight
+      inflightGeneration = current
+      inflight = load()
+        .catch(() => ({ available: false, reason: 'catalog_unavailable', providers: [], selection: null }))
+        .then(value => {
+          if (current === generation) cached = { at: Date.now(), value }
+          return value
+        })
+        .finally(() => {
+          if (current === generation && inflightGeneration === current) inflight = undefined
+        })
+      return inflight
+    },
+  }
+}
+
+function bearer(request) {
+  const header = request.headers?.authorization
+  if (typeof header !== 'string' || !header.toLowerCase().startsWith('bearer ')) return ''
+  return header.slice(7).trim()
+}
+
+function sameToken(expected, actual) {
+  const a = Buffer.from(expected, 'utf8')
+  const b = Buffer.from(actual, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+function readBody(request) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let bytes = 0
+    request.on('data', chunk => {
+      bytes += chunk.length
+      if (bytes > MAX_BODY) {
+        reject(new BridgeError('body_too_large'))
+        request.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    request.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'))
+      } catch {
+        reject(new BridgeError('invalid_json'))
+      }
+    })
+    request.on('error', () => reject(new BridgeError('invalid_request')))
+  })
+}
+
+/**
+ * Serve one loopback bridge for this plugin lifetime.
+ * @param ctx - plugin context; `llm` and `agentDefaultModel` are read per request.
+ * @param options.load - async loader returning `{ createUserMessage, BlockAssembler }`.
+ */
+export function createLlmBridge(ctx, options = {}) {
+  const token = randomBytes(32).toString('hex')
+  const lifetime = new AbortController()
+  const catalog = createModelCatalog(ctx, options.catalog || {})
+  let active = 0
+  let closed = false
+
+  async function harness() {
+    if (typeof options.load !== 'function') throw new BridgeError('no_llm_service')
+    try {
+      return await options.load()
+    } catch {
+      throw new BridgeError('no_llm_service')
+    }
+  }
+
+  async function complete(payload, signal) {
+    const messages = Array.isArray(payload?.messages) ? payload.messages : []
+    const turns = messages
+      .filter(item => item && typeof item === 'object')
+      .map(item => ({ role: String(item.role || 'user'), content: String(item.content ?? '') }))
+      .filter(item => item.content.length > 0)
+    if (turns.length === 0) throw new BridgeError('empty_request')
+    const llm = ctx.get('llm')
+    if (!llm || typeof llm.prepareCall !== 'function') throw new BridgeError('no_llm_service')
+    const route = readPin(payload) || describeSelection(ctx)
+    if (!route) throw new BridgeError('no_model_selected')
+
+    const { createUserMessage, BlockAssembler } = await harness()
+    const system = turns.filter(item => item.role === 'system').map(item => item.content).join('\n\n')
+    const conversation = turns.filter(item => item.role !== 'system').map(item => createUserMessage({
+      content: [{ type: 'text', text: item.content }],
+      source: { kind: 'user' },
+    }))
+    if (conversation.length === 0) throw new BridgeError('empty_request')
+
+    const maxTokens = Number.isInteger(payload?.max_tokens) && payload.max_tokens > 0
+      ? Math.min(payload.max_tokens, 32000) : undefined
+    const config = { provider: route.provider, model: route.model, ...maxTokens === undefined ? {} : { maxTokens } }
+    const call = await llm.prepareCall(config, signal)
+    const assembler = new BlockAssembler()
+    const request = { ...call.config, messages: conversation, ...system ? { system } : {}, signal }
+    for await (const chunk of call.stream(request)) assembler.push(chunk)
+    const finish = assembler.finish
+    if (finish?.kind === 'error') throw new BridgeError(finish.failure?.code || 'model_call_failed')
+    if (finish?.kind === 'aborted') throw new BridgeError('aborted')
+    const content = assembler.blocks()
+      .filter(block => block.type === 'text')
+      .map(block => block.text)
+      .join('')
+    if (!content) throw new BridgeError('empty_result')
+    return { content, model: route }
+  }
+
+  async function handle(request, response) {
+    const reply = (status, body) => {
+      if (response.writableEnded) return
+      try {
+        response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        response.end(JSON.stringify(body))
+      } catch {
+        response.destroy()
+      }
+    }
+    if (!LOOPBACK.has(request.socket?.remoteAddress || '')) return reply(403, { ok: false, error: 'forbidden' })
+    if (closed || lifetime.signal.aborted) return reply(503, { ok: false, error: 'closed' })
+    if (!sameToken(token, bearer(request))) return reply(401, { ok: false, error: 'unauthorized' })
+    const path = (request.url || '').split('?')[0]
+    if (request.method === 'GET' && path === '/status') {
+      const route = describeSelection(ctx)
+      return reply(200, route
+        ? { ok: true, available: true, model: route }
+        : { ok: true, available: false, reason: 'no_model_selected' })
+    }
+    if (request.method === 'GET' && path === '/models') {
+      const query = new URLSearchParams((request.url || '').split('?')[1] || '')
+      const snapshot = await catalog.read({ refresh: query.get('refresh') === '1' })
+      return reply(200, { ok: true, ...snapshot })
+    }
+    if (request.method !== 'POST' || path !== '/chat') return reply(404, { ok: false, error: 'not_found' })
+    if (active >= MAX_CONCURRENCY) return reply(429, { ok: false, error: 'busy' })
+    active += 1
+    const deadline = AbortSignal.timeout(CALL_TIMEOUT_MS)
+    const signal = AbortSignal.any([deadline, lifetime.signal])
+    try {
+      const payload = await readBody(request)
+      const result = await complete(payload, signal)
+      reply(200, { ok: true, content: result.content, model: result.model })
+    } catch (error) {
+      // Surface a harness failure code when it is a safe token, so the runtime
+      // can tell a quota refusal from a broken route.
+      const harness = typeof error?.code === 'string' && /^[A-Z0-9_]{3,40}$/.test(error.code)
+        ? error.code : ''
+      const code = error instanceof BridgeError ? error.code
+        : harness || (signal.aborted ? 'timeout' : 'model_call_failed')
+      reply(200, { ok: false, error: code })
+    } finally {
+      active -= 1
+    }
+  }
+
+  const server = createServer((request, response) => {
+    handle(request, response).catch(() => { try { response.destroy() } catch {} })
+  })
+  server.on('clientError', (_error, socket) => { socket.destroy() })
+
+  return {
+    /** Bind to an ephemeral loopback port. */
+    async listen() {
+      await new Promise((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(0, '127.0.0.1', () => {
+          server.off('error', reject)
+          resolve()
+        })
+      })
+      const address = server.address()
+      return `http://127.0.0.1:${address.port}`
+    },
+    /** Environment handed to the Python runtime. */
+    env(url) {
+      const route = describeSelection(ctx)
+      return {
+        AIMEM_LLM_BRIDGE_URL: url,
+        AIMEM_LLM_BRIDGE_TOKEN: token,
+        ...route ? { AIMEM_LLM_PROVIDER: route.provider, AIMEM_LLM_MODEL: route.model } : {},
+      }
+    },
+    /** The harness catalog, shared with the owner-only admin surface. */
+    catalog,
+    close() {
+      if (closed) return
+      closed = true
+      lifetime.abort()
+      server.close()
+      server.closeAllConnections?.()
+    },
+    get token() { return token },
+  }
+}

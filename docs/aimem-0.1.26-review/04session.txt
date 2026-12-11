@@ -1,0 +1,1916 @@
+# unified diff: shipped local-aimem-memory-0.1.26.tgz -> current working tree
+# Scope: fix-backfill-runtime-and-observability + UI/UX layer (last OpenSpec change).
+
+====================================================================================================
+### FILE: client.cjs
+====================================================================================================
+# EOL: old=LF new=LF; old_final_newline=True new_final_newline=True
+--- shipped/client.cjs
++++ current/client.cjs
+@@ -49,6 +49,58 @@
+       return new Promise(resolve => setTimeout(resolve, ms));
+     }
+ 
++    /** 最近一次邮件同步的可观测摘要：进度、剩余工作量、失败根因（R-EMAIL-10）。 */
++    function MailRunSummary(props) {
++      const run = props.run || {};
++      const total = Number(run.windows_total) || 0;
++      const done = Number(run.windows_done) || 0;
++      const failed = Number(run.windows_failed) || 0;
++      const caughtUp = Number(run.caught_up) || 0;
++      const pending = Number(run.folders_pending) || 0;
++      const remaining = run.remaining_days && typeof run.remaining_days === 'object'
++        ? Object.values(run.remaining_days).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
++      const rounds = Number(run.est_rounds_remaining) || 0;
++      const errs = (Number(run.errors) || 0) + (Number(run.ingest_errors) || 0);
++      const ok = run.status === 'ok';
++      const pctText = total ? Math.round((done / total) * 100) + '%' : '—';
++      const failures = Array.isArray(run.failures) ? run.failures : [];
++      const [open, setOpen] = useState(false);
++      return h('div', { style: { marginTop: 10, padding: '10px 12px', background: CARD, borderRadius: 8 } },
++        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
++          h('span', { style: { fontSize: 13, fontWeight: 600, color: TEXT } }, '最近邮件同步'),
++          h('span', { style: { fontSize: 12, color: ok ? ACCENT : DANGER } },
++            ok ? '完成' : String(run.status || '未知')),
++          total ? h('span', { style: { fontSize: 12, color: MUTED } },
++            '窗口 ' + done + '/' + total + '（' + pctText + '）'
++            + (failed ? '，失败 ' + failed : '')
++            + '，追平文件夹 ' + caughtUp
++            + (pending ? '，待续 ' + pending : '')) : null,
++          run.wall_ms != null ? h('span', { style: { fontSize: 12, color: FAINT } },
++            (Number(run.wall_ms) / 1000).toFixed(1) + 's') : null),
++        total ? h('div', {
++          style: { marginTop: 6, height: 4, borderRadius: 2, background: LINE, overflow: 'hidden' },
++          role: 'progressbar', 'aria-valuenow': done, 'aria-valuemin': 0, 'aria-valuemax': total,
++        }, h('div', { style: { width: pctText, height: '100%', background: failed ? DANGER : ACCENT } })) : null,
++        h('div', { style: { marginTop: 6, fontSize: 12, color: MUTED } },
++          '新增 ' + (Number(run.new) || 0) + ' 封'
++          + (remaining > 0 ? '；剩余约 ' + remaining.toFixed(1) + ' 天历史'
++            + (rounds ? '，预计还需 ' + rounds + ' 轮' : '') : '；历史已追平')
++          + (errs ? '；错误 ' + errs : '')
++          + (Number(run.dense_windows) ? '；密集窗口 ' + run.dense_windows + '（下轮自动细化）' : '')),
++        run.error_type ? h('div', { style: { marginTop: 4, fontSize: 12, color: DANGER } },
++          run.error_type + (run.error_detail ? '：' + String(run.error_detail).slice(0, 200) : '')) : null,
++        failures.length ? h('div', { style: { marginTop: 6 } },
++          h('button', {
++            style: { ...S.ghost, fontSize: 12, padding: '2px 8px' },
++            onClick: () => setOpen(!open),
++            'aria-expanded': open,
++          }, (open ? '收起' : '展开') + '失败明细（' + failures.length + '）'),
++          open ? h('ul', { style: { margin: '6px 0 0', paddingLeft: 18, fontSize: 12, color: MUTED } },
++            failures.map((f, i) => h('li', { key: i, style: { marginBottom: 4 } },
++              h('span', { style: { color: TEXT } }, String(f.folder || '?') + ' [' + String(f.kind || '?') + '] '),
++              String(f.error || '').slice(0, 200)))) : null) : null);
++    }
++
+     function fmtTime(value) {
+       if (!value) return '无';
+       const text = String(value);
+@@ -65,10 +117,18 @@
+       const mail = status.outlook && status.outlook.enabled
+         ? status.outlook.folders + ' 个已授权文件夹'
+         : '未授权';
++      const run = status.outlook && status.outlook.last_run;
++      const runText = run
++        ? '；最近邮件同步：窗口 ' + (run.windows_done || 0) + '/' + (run.windows_total || 0)
++          + '，追平 ' + (run.caught_up || 0) + ' 个文件夹'
++          + (run.est_rounds_remaining ? '，预计还需 ' + run.est_rounds_remaining + ' 轮' : '，历史已追平')
++        : '';
+       return '结论记忆 ' + status.active + ' 条 / 候选 ' + status.candidates
+         + ' 条；证据 ' + status.evidence + ' 条；向量覆盖 ' + status.embedded_active + '/' + status.active
+         + '（' + pct(status.embedded_active, status.active) + '）；邮件 ' + mail
+         + '；上次成功同步 ' + fmtTime(status.last_success_at)
++        + runText
++        + (status.stale_runtime ? '；注意：插件代码已更新但服务仍在跑旧代码，需要重启' : '')
+         + (status.llm && status.llm.enabled ? '；LLM 已启用' : '；LLM 未启用') + '。';
+     }
+ 
+@@ -91,6 +151,9 @@
+         '',
+         '1. 调用 sync_now(include_outlook=true)；返回 busy 就按 retry_after_ms 等一次再重试，仍然 busy 就停下说明。',
+         '2. 只报告这次真实发生的变化：各来源的新增/跳过/错误数、邮件新增/已见/错误、向量补齐数、图谱变化和耗时。',
++        '   邮件部分还要报进度：windows_done/windows_total、caught_up（追平的文件夹数）、remaining_days 与',
++        '   est_rounds_remaining（还剩多少历史、预计几轮）；有 failures 或 error_detail 就照实摘录原因。',
++        '   status 里 stale_runtime=true 时提醒我重启插件（代码改了但服务还在跑旧代码）。',
+         '3. 没有变化就直接说「无变化」。',
+         '4. Outlook 还没授权时，include_outlook=true 会返回 not_configured，这是预期结果，照实说一句继续。',
+         '5. 不要新建或修改定时任务，也不要修改来源、授权或模型配置，不要删除任何记忆或证据。',
+@@ -112,7 +175,9 @@
+         '第一步，先问我这三件事，一次问完，我按编号回答；能从上面状态确定的就不用重复问：',
+         '1. 这次消化哪些来源：只 DSH 会话，还是再加上 Outlook 邮件？',
+         '2. Outlook 从什么时候开始回填：只扫最近几天，还是给我一个开始日期？',
+-        '   回填起点只能用本机命令行设置；每个文件夹每次同步只向历史推进一天，历史多的话要跑好几次增量。',
++        '   回填起点在本机配置的 email.history 里声明（absolute/interval/recent_days/all 四种模式）。',
++        '   一次同步按预算批次推进：每文件夹每轮最多 40 个窗口、每窗口最长 33 天，两年历史通常一轮扫完；',
++        '   没扫完会报 remaining_days 和 est_rounds_remaining，再跑增量即可续上，进度不会丢。',
+         '3. 要不要建一个每日增量任务？要的话几点跑；不要就跳过。',
+         '',
+         '第二步，收到回答后按顺序做，并逐项回报：',
+@@ -293,7 +358,8 @@
+           '启用 LLM 消化（同步时用当前模型抽结论、实体和关系）'),
+ 
+         h('div', { style: { ...S.hint, marginTop: -8, marginBottom: 10 } },
+-          '模型抽出的事实置信度 ≥0.9 会在同步收尾自动生效；更低的留在候选。'),
++          '同步收尾按质量分自动裁决（置信度、谓词、锚定、复述、来源五因子加权）：'
++          + '≥0.68 生效，0.50–0.68 为弱记忆（可召回、30 天 TTL），更低否决。阈值可在本机配置 quality 里调。'),
+ 
+         h('label', { style: { ...S.check, margin: '0 0 8px' } },
+           h('input', {
+@@ -417,6 +483,12 @@
+ 
+           error ? h(ErrorBanner, { text: error }) : null,
+           notice ? h('div', { style: S.banner }, notice) : null,
++          status && status.stale_runtime ? h('div', {
++            style: { ...S.banner, borderLeft: '3px solid ' + DANGER, color: DANGER },
++            role: 'alert',
++          }, '插件代码在本进程启动后被修改，当前服务仍在运行旧代码（指纹 '
++            + (status.code_fingerprint || '?') + ' ≠ 磁盘 ' + (status.disk_fingerprint || '?')
++            + '）。请重启 aimem 插件或 DSH 使新代码生效；重启前同步结果可能不符合最新配置。') : null,
+ 
+           h('section', { style: S.section },
+             h('div', { style: S.sectionHead },
+@@ -444,7 +516,9 @@
+               '上次成功同步：' + (status ? fmtTime(status.last_success_at) : '—')
+               + (status && status.last_error ? '；最近错误：' + status.last_error : '')
+               + '。回填起点：' + (status && status.outlook && status.outlook.history_from
+-                ? status.outlook.history_from : '未设置（只扫最近 ' + (status ? status.sync_days : 3) + ' 天）') + '。')),
++                ? status.outlook.history_from : '未设置（只扫最近 ' + (status ? status.sync_days : 3) + ' 天）') + '。'),
++            status && status.outlook && status.outlook.last_run
++              ? h(MailRunSummary, { run: status.outlook.last_run }) : null),
+ 
+           h('section', { style: S.section },
+             h('div', { style: S.sectionHead },
+
+====================================================================================================
+### FILE: plugin_runtime.py
+====================================================================================================
+# EOL: old=LF new=LF; old_final_newline=True new_final_newline=True
+--- shipped/plugin_runtime.py
++++ current/plugin_runtime.py
+@@ -29,6 +29,11 @@
+ from aimem.config import Config
+ from aimem.mcp_server import Api, _ensure_utf8, build_server
+ from aimem.sync_lock import SyncBusy, sync_lock
++
++# 启动即冻结关键模块内容指纹（R-EMAIL-10）：此后磁盘代码再被修改，
++# status 会报 stale_runtime=true 提示重启。必须在任何业务调用之前。
++from aimem import runtime_freshness as _freshness
++_freshness.memory_fingerprint()
+ 
+ def load_local() -> tuple[Config, bool]:
+     cfg = Config.load()
+@@ -43,6 +48,7 @@
+     # The legacy CLI setting is not a plugin sync grant. This override is
+     # in-memory only; only an authorized, explicit sync_now call can enable it.
+     cfg.email = {**cfg.email, "sync_enabled": False, "scoped_folders": _local_outlook_grant(cfg.email)}
++    _materialize_history_window(cfg)
+     # The model follows the harness selection (host ctx.llm bridge); the plugin
+     # stores only digest preferences. Never persist the runtime-only overrides
+     # below; never expand queries against a remote service.
+@@ -50,6 +56,47 @@
+     cfg.embedding = {"enabled": True, "provider": "local-bge",
+                      "allow_remote_query_expansion": False}
+     return cfg, prepared
++
++
++HISTORY_DAYS_KEY = "plugin_outlook_recent_days"
++HISTORY_FROM_KEY = "plugin_outlook_history_from"
++
++
++def _materialize_history_window(cfg) -> None:
++    """把"最近 N 天"一次性物化成绝对 UTC 起点，写回 config.json。
++
++    没有这一步，"N 天"是滑动窗口，水位 covered_to 永远追不上 now，
++    增量同步就退化成每次全量重扫。只写一次，之后水位自己向前推进。
++    """
++    email = cfg.email or {}
++    if HISTORY_FROM_KEY in email:
++        return
++    days = email.get(HISTORY_DAYS_KEY)
++    if not isinstance(days, (int, float)) or isinstance(days, bool):
++        return
++    from datetime import datetime, timedelta, timezone
++
++    floor = (datetime.now(timezone.utc) - timedelta(days=max(1, int(days))))
++    floor = floor.replace(second=0, microsecond=0)
++    try:
++        from aimem.config import Config as _C
++        fresh = _C.load()
++        if HISTORY_FROM_KEY in fresh.email:
++            cfg.email[HISTORY_FROM_KEY] = fresh.email[HISTORY_FROM_KEY]
++            return
++        fresh.email[HISTORY_FROM_KEY] = floor.isoformat()
++        with writer_lock(fresh.home):
++            doc = json.loads((fresh.home / "config.json").read_text(encoding="utf-8"))
++            if HISTORY_FROM_KEY not in (doc.get("email") or {}):
++                doc.setdefault("email", {})[HISTORY_FROM_KEY] = floor.isoformat()
++                (fresh.home / "config.json").write_text(
++                    json.dumps(doc, ensure_ascii=False, indent=2) + chr(10),
++                    encoding="utf-8")
++        cfg.email[HISTORY_FROM_KEY] = floor.isoformat()
++        cfg.email["window_materialized_at"] = floor.isoformat()
++    except Exception as exc:  # 物化失败不能阻断同步，但必须可见
++        print("aimem outlook window materialization skipped: %s" % type(exc).__name__,
++              file=sys.stderr)
+ 
+ 
+ @contextmanager
+@@ -137,11 +184,18 @@
+         report["sources"] = {name: {k: val for k, val in result.items()
+             if k in ("status", "files", "parsed", "skipped", "errors", "inserted", "decisions")}
+             for name, result in s["sources"].items()}
++        # 回填批次的计数与摘要必须完整透传（R-EMAIL-10）：只报 new/seen 时
++        # 用户看不到进度（windows_*）、失败原因（failures/error_detail）与
++        # 剩余工作量（remaining_days/est_rounds_remaining）。白名单仍是隐私边界：
++        # 这些字段全部是计数、区间与截断摘要，不含邮件正文与本机绝对路径。
+         report["outlook"] = {k: val for k, val in s.get("email", {}).items()
+                              if k in ("status", "new", "seen", "skipped_non_mail", "errors", "error_type",
+-                                      "decisions", "folders", "folders_failed", "folders_pending", "batches_completed",
+-                                      "recheck_folders_pending", "recheck_batches_completed", "recheck_errors",
+-                                      "dense_windows", "folders_identity_changed", "folders_binding_invalid")}
++                                      "error_detail", "decisions", "folders", "folders_failed", "folders_pending",
++                                      "batches_completed", "recheck_folders_pending", "recheck_batches_completed",
++                                      "recheck_errors", "dense_windows", "folders_identity_changed",
++                                      "folders_binding_invalid", "ingest_errors", "windows_total", "windows_done",
++                                      "windows_failed", "deferred", "caught_up", "remaining_days",
++                                      "est_rounds_remaining", "aborted", "wall_ms", "failures")}
+         report["dreaming"] = s["dreaming"]
+         # Model extraction is opt-in through config; report counters, never text.
+         if s.get("llm"):
+@@ -632,7 +686,14 @@
+         counts = self.store.counts()
+         folders = self._outlook_folders()
+         snap = preferences.load(self.cfg)
+-        return {"counts": counts, "maintenance": read(self.conn), "plugin": {
++        # 运行时新鲜度（R-EMAIL-10）：长驻进程内存指纹 vs 当前磁盘指纹。
++        freshness = {}
++        try:
++            from aimem import runtime_freshness
++            freshness = runtime_freshness.freshness(self.conn)
++        except Exception as exc:
++            freshness = {"stale_runtime": None, "freshness_error": str(exc)[:120]}
++        return {"counts": counts, "maintenance": read(self.conn), **freshness, "plugin": {
+                 "configured": prepared, "sources": sorted(self.cfg.sources),
+                 "outlook_sync": False, "outlook_sync_mode": "explicit_per_run",
+                 "outlook_access": _outlook_access(self.cfg.email),
+@@ -959,10 +1020,45 @@
+                 conn, "SELECT COUNT(*) FROM conflict WHERE resolved=0")
+             if _table_exists(conn, "plugin_sync_receipt"):
+                 row = conn.execute(
+-                    "SELECT last_success_at, last_attempt_at, last_error"
++                    "SELECT last_success_at, last_attempt_at, last_error, latest"
+                     " FROM plugin_sync_receipt WHERE id=1").fetchone()
+                 if row:
+-                    status["last_success_at"], status["last_attempt_at"], status["last_error"] = row
++                    status["last_success_at"], status["last_attempt_at"], status["last_error"] = row[:3]
++                    # 面板可见的回填进度摘要（R-EMAIL-10）：只取计数与区间，不含正文/路径。
++                    try:
++                        latest = json.loads(row[3]) if row[3] else {}
++                        ol = latest.get("outlook") or {}
++                        if isinstance(ol, dict) and ol.get("status") not in (None, "disabled"):
++                            status["outlook"]["last_run"] = {
++                                k: ol.get(k) for k in (
++                                    "status", "new", "seen", "errors", "ingest_errors",
++                                    "windows_total", "windows_done", "windows_failed",
++                                    "caught_up", "folders_pending", "dense_windows",
++                                    "remaining_days", "est_rounds_remaining", "wall_ms",
++                                    "error_type", "error_detail")
++                                if ol.get(k) is not None}
++                            fails = ol.get("failures")
++                            if isinstance(fails, list) and fails:
++                                status["outlook"]["last_run"]["failures"] = [
++                                    {"folder": f.get("folder"), "kind": f.get("kind"),
++                                     "error": str(f.get("error") or "")[:200]}
++                                    for f in fails[:5] if isinstance(f, dict)]
++                    except Exception:
++                        pass
++            # 运行时新鲜度（R-EMAIL-10）：admin 是独立短命进程，对比「长驻服务启动时
++            # 冻结并落库的指纹」与「当前磁盘指纹」，不一致说明服务跑的是旧代码。
++            try:
++                from aimem import runtime_freshness as _rf
++                disk_fp = _rf.disk_fingerprint()
++                stored = conn.execute(
++                    "SELECT value FROM meta WHERE key='runtime_code_fingerprint'").fetchone() \
++                    if _table_exists(conn, "meta") else None
++                if stored and stored[0]:
++                    status["stale_runtime"] = stored[0] != disk_fp
++                    status["code_fingerprint"] = stored[0][:8]
++                    status["disk_fingerprint"] = disk_fp[:8]
++            except Exception:
++                pass
+             status["embedding"]["ready"] = bool(status["embedding_model"])
+         finally:
+             conn.close()
+
+====================================================================================================
+### FILE: src/aimem/config.py
+====================================================================================================
+# EOL: old=CRLF new=CRLF; old_final_newline=True new_final_newline=True
+--- shipped/src/aimem/config.py
++++ current/src/aimem/config.py
+@@ -86,6 +86,13 @@
+         "daily": True,
+     })
+     decisions: dict = field(default_factory=lambda: {"projects": {}})
++    # 无人工评审：自动裁决策略（质量分阈值 + 弱记忆 TTL）。见 promote_policy.py
++    quality: dict = field(default_factory=lambda: {
++        "promote_at": 0.68,
++        "weak_at": 0.50,
++        "weak_ttl_days": 30,
++        "reject_noise": True,
++    })
+     graph_business_relations: bool = True
+     retention_days: int = 0          # evidence 保留天数；0 = 不清理（默认只 dry-run 报告）
+ 
+@@ -129,6 +136,7 @@
+             "retention_days": self.retention_days,
+             "graph_business_relations": self.graph_business_relations,
+             "decisions": self.decisions,
++            "quality": self.quality,
+         }
+         (self.home / "config.json").write_text(
+             json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+====================================================================================================
+### FILE: src/aimem/db.py
+====================================================================================================
+# EOL: old=CRLF new=CRLF; old_final_newline=True new_final_newline=True
+--- shipped/src/aimem/db.py
++++ current/src/aimem/db.py
+@@ -3,13 +3,23 @@
+ v2（0.1.1）新增：memory.batch_id / extractor_version（批次纠错）、
+ entity_alias（实体归一）、conflict（矛盾挂起）、llm_extract_state（防重）、
+ memory_embedding / query_cache（语义召回）。旧库 init_db 时自动迁移。
++v5（0.1.27）新增：memory.quality / quality_at / decay_at（自动裁决与 TTL）、
++review_decision（无人工评审的裁决审计）。全部为 ADD COLUMN / CREATE TABLE，
++不重建 memory 表，不破坏既有 CHECK 与索引。
+ """
+ from __future__ import annotations
+ 
+ import sqlite3
+ from pathlib import Path
+ 
+-SCHEMA_VERSION = "4"
++SCHEMA_VERSION = "5"
++
++# 自动裁决新增列（幂等 ADD COLUMN；旧库在 init_db 时补齐）
++_MEMORY_EXTRA_COLUMNS = (
++    ("quality", "REAL"),
++    ("quality_at", "TEXT"),
++    ("decay_at", "TEXT"),
++)
+ 
+ DDL = """
+ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+@@ -40,6 +50,16 @@
+ CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_fact ON memory(subject, predicate, value, scope);
+ CREATE INDEX IF NOT EXISTS idx_memory_batch ON memory(batch_id);
+ 
++CREATE TABLE IF NOT EXISTS review_decision (
++  memory_id  TEXT PRIMARY KEY,
++  action     TEXT NOT NULL CHECK (action IN ('promote','weak','reject','expire')),
++  quality    REAL,
++  reason     TEXT,
++  policy_ver TEXT NOT NULL,
++  decided_at TEXT NOT NULL
++);
++CREATE INDEX IF NOT EXISTS idx_review_decision_action ON review_decision(action, decided_at);
++
+ CREATE TABLE IF NOT EXISTS evidence (
+   evidence_id  TEXT PRIMARY KEY,
+   kind         TEXT NOT NULL,
+@@ -189,14 +209,20 @@
+ 
+ 
+ def _migrate(conn: sqlite3.Connection) -> None:
+-    """v1 -> v2：给已存在的 memory 表补列（幂等）。"""
++    """v1 -> v2 / v4 -> v5：给已存在的 memory 表补列（幂等）。"""
+     try:
+         cols = {r[1] for r in conn.execute("PRAGMA table_info(memory)")}
+         for col in ("batch_id", "extractor_version"):
+             if col not in cols:
+                 conn.execute("ALTER TABLE memory ADD COLUMN %s TEXT" % col)
++        # v5：自动裁决列。ADD COLUMN 不重建表，不触碰既有 CHECK。
++        for col, typ in _MEMORY_EXTRA_COLUMNS:
++            if col not in cols:
++                conn.execute("ALTER TABLE memory ADD COLUMN %s %s" % (col, typ))
+     except Exception:
+-        pass
++        # 表不存在（全新库）时无-op；其它错误不得静默——交给上层 init_db 暴露。
++        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory'").fetchone():
++            raise
+ 
+ 
+ def init_db(conn: sqlite3.Connection) -> None:
+
+====================================================================================================
+### FILE: src/aimem/email/backend.py
+====================================================================================================
+# EOL: old=CRLF new=CRLF; old_final_newline=True new_final_newline=True
+--- shipped/src/aimem/email/backend.py
++++ current/src/aimem/email/backend.py
+@@ -22,6 +22,9 @@
+     skipped_non_mail: int = 0
+     errors: int = 0
+     truncated: bool = False
++    # 截断时最后一条已检查邮件的 ReceivedTime（UTC ISO）。水位分页靠它续扫，
++    # 避免"按索引截断"与"按时间切窗"语义错配导致的重复/漏扫。
++    last_received: str = ""
+ 
+ 
+ class FolderIdentityChanged(ValueError):
+
+====================================================================================================
+### FILE: src/aimem/email/outlook_com.py
+====================================================================================================
+# EOL: old=CRLF new=CRLF; old_final_newline=True new_final_newline=True
+--- shipped/src/aimem/email/outlook_com.py
++++ current/src/aimem/email/outlook_com.py
+@@ -27,6 +27,9 @@
+ _RETRYABLE = (0x8001010A, 0x80010105, 0x8001010B)   # busy / rejected call 等
+ _OL_MAIL = 43  # OlObjectClass.olMail: not MeetingItem, ReportItem, etc.
+ _RECEIVED_PROP = 'http://schemas.microsoft.com/mapi/proptag/0x0E060040'
++# 单次扫描窗口的最大跨度。历史回填需要长跨度，但一次扫描超过约一个月时
++# MAPI Restrict 的固定成本会超过收益，且中断丢掉的进度也更多。
++_MAX_SCAN_HOURS = 792
+ 
+ 
+ def _received_utc(item):
+@@ -304,7 +307,7 @@
+         start, end = window.start, window.end
+         if (not exact_folder_path(folder) or not 1 <= limit <= 1000
+                 or any(t.utcoffset() is None or t.second or t.microsecond for t in (start, end))
+-                or not timedelta(0) < end - start <= timedelta(days=1)):
++                or not timedelta(0) < end - start <= timedelta(hours=_MAX_SCAN_HOURS)):
+             raise ValueError("Invalid Outlook scan window")
+         start, end = (t.astimezone(timezone.utc) for t in (start, end))
+         prop = f'"{_RECEIVED_PROP}"'
+@@ -328,6 +331,7 @@
+                     received = _received_utc(item)
+                     if not start <= received < end:
+                         raise ValueError("Outlook returned mail outside the authorized window")
++                    result.last_received = received.isoformat()
+                     entry = str(item.EntryID or "")
+                     if not entry:
+                         raise ValueError("Missing Outlook mail identity")
+
+====================================================================================================
+### FILE: src/aimem/email/progress.py
+====================================================================================================
+# EOL: old=CRLF new=CRLF; old_final_newline=True new_final_newline=True
+--- shipped/src/aimem/email/progress.py
++++ current/src/aimem/email/progress.py
+@@ -76,8 +76,14 @@
+         return False
+     if window.end <= window.start or window.start != _minute(window.start) or window.end != _minute(window.end):
+         raise ValueError("Invalid Outlook interval")
++    # CAS 必须按「时刻」比较，不能按字符串比较：存量水位可能是 +08:00 形式，
++    # 而调用方传入的是规范化后的 +00:00，逐字符比对会永远失配。
++    row = conn.execute("SELECT covered_to FROM outlook_progress WHERE scope_key=?",
++                       (key,)).fetchone()
++    if row is None or _minute(datetime.fromisoformat(row[0])) != window.start:
++        return False
+     result = conn.execute("UPDATE outlook_progress SET covered_to=? WHERE scope_key=? AND covered_to=?",
+-                          (window.end.isoformat(), key, window.start.isoformat()))
++                          (window.end.isoformat(), key, row[0]))
+     return result.rowcount == 1
+ 
+ 
+
+====================================================================================================
+### FILE: src/aimem/ledger.py
+====================================================================================================
+# EOL: old=CRLF new=CRLF; old_final_newline=True new_final_newline=True
+--- shipped/src/aimem/ledger.py
++++ current/src/aimem/ledger.py
+@@ -12,6 +12,7 @@
+ import sqlite3
+ 
+ from .db import fts_delete, fts_insert
++from .redact import redact
+ from .util import clip, now_iso, stable_id
+ 
+ _VALID_STATUS = ("candidate", "active", "superseded", "retracted", "rejected")
+@@ -33,10 +34,12 @@
+     def add_evidence(self, *, kind, source_type, source_id, locator="", speaker="",
+                      ts="", excerpt="", content_hash="") -> str:
+         eid = stable_id("ev", source_type, source_id, locator, content_hash or clip(excerpt, 64))
++        # 凭据脱敏：证据落库即不可还原。指纹仍用原文 content_hash，保持幂等。
++        excerpt = clip(redact(excerpt), 600)
+         cur = self.conn.execute(
+             "INSERT OR IGNORE INTO evidence(evidence_id, kind, source_type, source_id, locator,"
+             " speaker, ts, excerpt, content_hash, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+-            (eid, kind, source_type, source_id, locator, speaker, ts, clip(excerpt, 600),
++            (eid, kind, source_type, source_id, locator, speaker, ts, excerpt,
+              content_hash, now_iso()),
+         )
+         if cur.rowcount and excerpt:   # 证据全文索引（原始归档层可检索）
+@@ -58,7 +61,8 @@
+                    status="candidate", confidence=0.5, source_type, source_id=None,
+                    evidence_id=None, note=None, batch_id=None, extractor_version=None, commit=True):
+         """返回 (memory_id, inserted, status)。同事实重复写入幂等；撤回后不复活。"""
+-        value = clip(value, 300)
++        # 凭据脱敏在确定性 ID 之前：同一凭据始终落到同一个 <REDACTED:xxxx> 标签。
++        value = clip(redact(value), 300)
+         mid = stable_id("mem", subject, predicate, value, scope)
+         now = now_iso()
+         row = self.conn.execute("SELECT * FROM memory WHERE memory_id=?", (mid,)).fetchone()
+
+====================================================================================================
+### FILE: src/aimem/mcp_server.py
+====================================================================================================
+# EOL: old=CRLF new=CRLF; old_final_newline=True new_final_newline=True
+--- shipped/src/aimem/mcp_server.py
++++ current/src/aimem/mcp_server.py
+@@ -214,6 +214,13 @@
+                "last_sync": dict(last) if last else None,
+                "tokenizer": _tk.backend_name(), "mcp_sdk": mcp_ver}
+         out.update(info)
++        # 运行时新鲜度（R-EMAIL-10）：磁盘代码与内存代码不一致时提示重启。
++        try:
++            from . import runtime_freshness
++            out.update(runtime_freshness.freshness(self.conn))
++        except Exception as exc:
++            out["stale_runtime"] = None
++            out["freshness_error"] = str(exc)[:120]
+         return out
+ 
+ 
+
+====================================================================================================
+### FILE: src/aimem/scheduler.py
+====================================================================================================
+# EOL: old=CRLF new=CRLF; old_final_newline=True new_final_newline=True
+--- shipped/src/aimem/scheduler.py
++++ current/src/aimem/scheduler.py
+@@ -30,7 +30,8 @@
+ # （决策随时间自然共存，不算矛盾）；每组限对数防止 O(n^2) 爆表。
+ SINGLE_VALUE_PREDICATES = ("身份",)
+ MAX_CONFLICT_PAIRS_PER_GROUP = 10
+-# 模型自报置信度达到这条线的事实，由 sync 收尾直接晋级；digest 复用同一常量。
++# 已废弃：晋升阈值统一由 promote_policy（cfg.quality）决定。保留常量仅为
++# 旧版外部脚本的导入兼容，代码内不再引用。
+ LLM_AUTO_PROMOTE = 0.9
+ 
+ 
+@@ -154,6 +155,10 @@
+     if not isinstance(selected, (list, tuple)) or not 0 < len(selected) <= 20 or not all(map(exact_folder_path, selected)):
+         return {"status": "failed", "error_type": "InvalidFolderSelection"}
+     folders = tuple(dict.fromkeys(selected))
++    # 有明确历史意图时走批量回填路径（一个预算批次覆盖多个窗口），
++    # 否则沿用原来的"每轮每文件夹一个窗口"路径。
++    if _has_history_intent(ecfg):
++        return _sync_email_backfill(cfg, store, backend_factory, folders)
+     counters = ("new", "seen", "errors", "skipped_non_mail", "batches_completed", "folders_pending",
+                 "recheck_batches_completed", "recheck_folders_pending", "recheck_errors", "dense_windows",
+                 "folders_identity_changed", "folders_binding_invalid")
+@@ -171,6 +176,142 @@
+     pending = total["folders_failed"] or total["folders_pending"] or total["recheck_folders_pending"]
+     total["status"] = "failed" if failed == len(folders) else "partial" if pending else "ok"
+     return total
++
++
++def _has_history_intent(ecfg):
++    """是否配置了明确的历史范围（新 schema 或旧兼容键）。"""
++    if isinstance(ecfg.get('history'), dict):
++        return True
++    if isinstance(ecfg.get('folder_plans'), dict) and ecfg['folder_plans']:
++        return True
++    return ('plugin_outlook_history_from' in ecfg
++            or 'plugin_outlook_recent_days' in ecfg)
++
++
++def _sync_email_backfill(cfg, store, backend_factory, folders):
++    """按预算批次回填历史：一个批次覆盖多个窗口，缺口优先。"""
++    from datetime import datetime, timezone
++
++    from .email import backfill
++    from .email.plan_spec import InvalidHistoryPlan, resolve_all
++
++    ecfg = cfg.email or {}
++    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
++    try:
++        plans = resolve_all(ecfg, folders, now=now,
++                            legacy_days_default=int(ecfg.get('sync_days', 3)))
++    except InvalidHistoryPlan as exc:
++        # 配置自相矛盾时整体失败，绝不猜默认值静默降级。
++        return {'status': 'failed', 'error_type': 'InvalidHistoryPlan',
++                'error_detail': str(exc), 'errors': 1, 'folders': len(folders)}
++
++    budget = backfill.budget_settings(ecfg)
++    if backend_factory is None:
++        from .email.outlook_com import OutlookCOMBackend
++        backend_factory = OutlookCOMBackend
++
++    backend = None
++    identities, identity_errors = {}, 0
++    try:
++        backend = backend_factory()
++        bound = ecfg.get('plugin_outlook_identities') or {}
++        for plan in plans:
++            expected = bound.get(plan.folder) if isinstance(bound, dict) else None
++            try:
++                identity = (tuple(expected) if expected
++                            else backend.folder_identity(plan.folder))
++                if backend.folder_identity(plan.folder) != tuple(identity):
++                    raise RuntimeError('authorized folder identity changed')
++                identities[plan.folder] = tuple(identity)
++            except Exception:
++                identity_errors += 1
++
++        usable = [p for p in plans if p.folder in identities]
++        outcome = backfill.plan_windows(store.conn, usable, identities, now=now,
++                                        budget=budget)
++        store.conn.commit()
++
++        def scan(folder, identity, window):
++            return _scan_email_window(backend, folder, identity, window)
++
++        def ingest(folder, identity, window, hits, counters):
++            part = {'new': 0, 'seen': 0, 'errors': 0}
++            _ingest_mail_hits(cfg, store, backend, folder, hits, part,
++                              scoped=True, window=window, identity=identity)
++            counters['new'] = part['new']
++            counters['seen'] = part['seen']
++            counters['errors'] = part['errors']
++            # 封级失败根因必须透出（R-EMAIL-10）：只报 ingest_errors=N 无从排查。
++            if part.get('first_error'):
++                counters['first_error'] = part['first_error']
++
++        stats = backfill.run_batch(store.conn, outcome, backend, identities,
++                                   scan=scan, ingest=ingest, now=now,
++                                   budget=budget)
++    except Exception as exc:
++        store.conn.rollback()
++        return {'status': 'failed', 'error_type': type(exc).__name__,
++                'errors': 1, 'folders': len(folders)}
++    finally:
++        if backend is not None:
++            try:
++                backend.close()
++            except Exception:
++                pass
++
++    remaining = dict(outcome.remaining_days)
++    for plan in usable:
++        pending = outcome.truncated.get(plan.folder)
++        if pending is not None:
++            remaining[plan.folder] = pending
++    # 估算还需几轮：按本批实际完成量反推。
++    per_folder = max(1, int(budget.get('max_windows_per_folder', 40)))
++    done_days = {}
++    for plan in usable:
++        before = outcome.remaining_days.get(plan.folder, 0.0)
++        after = remaining.get(plan.folder, before)
++        done_days[plan.folder] = max(0.0, before - after)
++    est = 0
++    for folder, left in remaining.items():
++        rate = done_days.get(folder) or 0.0
++        if rate > 0:
++            est = max(est, int(-(-left // rate)))
++
++    result = {
++        'status': 'ok',
++        'folders': len(folders),
++        'folders_failed': identity_errors,
++        'folders_identity_changed': identity_errors,
++        'folders_binding_invalid': identity_errors,
++        # new/seen 用"实际落库量"：ingest 逐封提交，窗口后判失败也不会回滚这些邮件。
++        'new': stats.get('ingested_new', stats['new']),
++        'seen': stats.get('ingested_seen', stats['seen']),
++        'errors': stats['errors'] + identity_errors,
++        'ingest_errors': stats.get('ingest_errors', 0),
++        'skipped_non_mail': 0,
++        'dense_windows': stats.get('dense', 0),
++        'windows_total': stats['windows_total'],
++        'windows_done': stats['windows_done'],
++        'windows_failed': stats['windows_failed'],
++        'deferred': stats['deferred'],
++        'wall_ms': stats['wall_ms'],
++        'batches_completed': stats['windows_done'],
++        'folders_pending': len(outcome.truncated),
++        'caught_up': len(outcome.caught_up),
++        'remaining_days': remaining,
++        'est_rounds_remaining': est,
++        'decisions': _decision_counts(),
++    }
++    if stats.get('aborted'):
++        result['aborted'] = stats['aborted']
++    if stats.get('failures'):
++        # 失败必须能自解释，否则增量卡住时无从排查。
++        result['failures'] = stats['failures']
++    if result['errors'] or result['folders_pending']:
++        result['status'] = 'partial'
++    if result['windows_total'] and not result['windows_done'] and result['errors']:
++        result['status'] = 'failed'
++    return result
+ 
+ 
+ def _sync_email_folder(cfg, store, backend_factory, folder, *, scoped=False, now=None):
+@@ -222,7 +363,11 @@
+                     result["skipped_non_mail"] += scan.skipped_non_mail
+                     _ingest_mail_hits(cfg, store, backend, folder, scan.hits, result,
+                                       scoped=True, window=window, identity=identity)
+-                    if result["errors"] == previous_errors:
++                    if scan.truncated:
++                        # 密集是可恢复状态（R-EMAIL-09）：不推进水位、不计硬错误，
++                        # 留待下一轮。旧路径没有 dense_depth 机制，保持窗口原跨度重试。
++                        result["dense_windows"] = result.get("dense_windows", 0) + 1
++                    elif result["errors"] == previous_errors:
+                         advanced = (advance(store.conn, progress_key, window, complete=True) if kind == "forward"
+                                     else advance_recheck(store.conn, progress_key, window, stop=stop, now=now))
+                         if not advanced:
+@@ -235,8 +380,6 @@
+                 except Exception as exc:
+                     store.conn.rollback()
+                     result["errors"] += 1
+-                    if isinstance(exc, _DenseOutlookWindow):
+-                        result["dense_windows"] = result.get("dense_windows", 0) + 1
+                 if kind == "recheck":
+                     result["recheck_errors"] = result["errors"] - previous_errors
+         else:
+@@ -271,22 +414,58 @@
+     return result
+ 
+ 
+-class _DenseOutlookWindow(ValueError):
+-    pass
+-
+-
+-def _scan_email_window(backend, folder, identity, window):
+-    from datetime import timedelta
++def _scan_email_window(backend, folder, identity, window, *, max_items=100):
++    """扫完整个 half-open 窗口；截断时用 last_received 续扫，而不是按索引丢弃尾部。
++
++    旧实现按时间对半切窗，但 scan_window 是按索引截断的，两者语义错配：
++    左半段入库后仍可能 truncated，最终抛 _DenseOutlookWindow 让该窗口永久卡住。
++    这里改为按"已扫到的最后时间戳"向前续扫，保证窗口被完整覆盖。
++
++    密集是可恢复状态而非故障（R-EMAIL-09）：当续扫无法前进——同一分钟邮件数
++    超过单页上限，或窗口尾部最后一分钟仍被截断——返回 truncated=True 的聚合
++    结果，交给批次层减半跨度重试 / 旧路径不推进水位。绝不以异常表达密集，
++    否则会落入硬错误预算（stop_on_errors），一个密集文件夹拖垮整轮。
++    """
++    from datetime import datetime, timedelta, timezone
+     from .email.progress import Window
+-
++    from .email.backend import RecentEmailScan
++
++    hits, skipped, errors = [], 0, 0
++    truncated = False
++    cursor = window.start
+     while True:
+-        scan = backend.scan_window(folder, window, expected_identity=identity)
++        if cursor >= window.end:
++            # 续扫游标已抵达窗口末端：窗口已完整覆盖，不需要再发一次空扫描
++            # （scan_window 会以 "Invalid Outlook scan window" 拒绝零长度窗口）。
++            break
++        scan_start = cursor
++        scan = backend.scan_window(folder, Window(cursor, window.end),
++                                   expected_identity=identity, limit=max_items)
++        hits.extend(scan.hits)
++        skipped += scan.skipped_non_mail
++        errors += scan.errors
++        cursor = (datetime.fromisoformat(scan.last_received)
++                  if scan.last_received else window.end)
+         if not scan.truncated:
+-            return window, scan
+-        minutes = (window.end - window.start) // timedelta(minutes=1)
+-        if minutes <= 1:
+-            raise _DenseOutlookWindow("Outlook batch too dense to advance safely")
+-        window = Window(window.start, window.start + timedelta(minutes=minutes // 2))
++            break
++        if cursor >= window.end:
++            # 最后一次扫描仍被截断且游标已到末端：尾部那一分钟没扫全。
++            truncated = True
++            break
++        # scan_window 只接受整分钟窗口：Outlook 返回的 ReceivedTime 带秒，
++        # 直接拿来当下一段起点会被判为非法窗口。向下取整到分钟（含该分钟重扫）
++        # 保证不漏：+1min 会跳过同分钟剩余邮件。边界分钟的重复扫描由入库幂等消化。
++        floored = cursor.astimezone(timezone.utc).replace(second=0, microsecond=0)
++        # 无法前进的两种形态都判密集（R-EMAIL-09）：
++        # 1) 同一分钟邮件数 > limit：floor 后游标回到本段起点，再扫还是同一页；
++        # 2) 尾部最后一分钟仍超限：floor 已到窗口末端前一分钟且无进展。
++        # 旧实现只判 2) 且用 +1min 跳分钟——形态 1) 原地死循环、正常分页丢邮件。
++        if floored <= scan_start:
++            truncated = True
++            break
++        cursor = floored
++    return window, RecentEmailScan(hits=hits, skipped_non_mail=skipped, errors=errors,
++                                   truncated=truncated)
+ 
+ 
+ def _ingest_mail_hits(cfg, store, backend, folder, hits, result, *, scoped, window=None, identity=None):
+@@ -317,14 +496,20 @@
+             ingest_email(store, full, note="email-sync", auto=cfg.email_auto_promote,
+                          before_commit=project_mail)
+             store.conn.commit()
++            # decisions 计数是可选上报面：调用方给精简 counters 时不得让整封入库失败。
++            dec = result.setdefault("decisions", {})
+             for key, value in change.items():
+-                result["decisions"][key] += value
++                dec[key] = dec.get(key, 0) + value
+             result["new"] += 1
+         except FolderIdentityChanged:
+             raise
+-        except Exception:
++        except Exception as exc:
+             store.conn.rollback()
+             result["errors"] += 1
++            # 记下首个失败原因：回填批次据此区分「偶发单封失败」与
++            # 「系统性失败（权限/身份/后端不可用）」，前者不应拖垮整轮。
++            if result.get("first_error") is None:
++                result["first_error"] = "%s: %s" % (type(exc).__name__, str(exc)[:200])
+ 
+ 
+ def _run_llm_pool(cfg, tasks: list) -> dict:
+@@ -410,20 +595,21 @@
+     return dict.fromkeys(("inserted", "blocked", "unchanged", "affected_issues"), 0)
+ 
+ 
+-def promote_llm_candidates(conn, *, now: str | None = None) -> int:
+-    """把高置信的模型候选晋级为 active；每次 sync 都跑，幂等且可补历史。
+-
+-    插件路径从不调用 digest()，没有这一步，llm:* 候选会永远不可召回。
+-    只动 llm:% 且 >= LLM_AUTO_PROMOTE 的候选，不碰规则/邮件/文档候选。
++def promote_llm_candidates(conn, cfg=None, *, now: str | None = None) -> int:
++    """自动裁决：规则/模型/邮件候选统一走 promote_policy（无人工评审）。
++
++    插件路径从不调用 digest()，没有这一步，候选永远不可召回。
++    与 digest() 共用同一裁决器，保证"同一批数据只有一种命运"。
++    返回本次晋级为 active 的条数（兼容旧调用方的整数契约）。
+     """
+-    now = now or now_iso()
+-    cur = conn.execute(
+-        "UPDATE memory SET status='active', valid_from=COALESCE(valid_from, ?),"
+-        " updated_at=? WHERE status='candidate' AND source_type LIKE 'llm:%'"
+-        " AND COALESCE(confidence, 0) >= ?",
+-        (now, now, LLM_AUTO_PROMOTE))
+-    conn.commit()
+-    return cur.rowcount
++    from . import promote_policy
++
++    if cfg is None:
++        cfg = Config.load()
++    stats = promote_policy.decide(conn, cfg, now=now)
++    last = getattr(promote_llm_candidates, "_last", None)
++    promote_llm_candidates._last = stats
++    return int(stats.get("promote", 0))
+ 
+ 
+ def sync(cfg: Config = None, sources=None, full: bool = False) -> dict:
+@@ -540,7 +726,8 @@
+ 
+     # 模型事实写入时是 candidate；DSH 插件不跑 digest()，所以在每次 sync
+     # 收尾补一次幂等晋级（也补上升级前卡住的候选）。
+-    summary["promoted"] = promote_llm_candidates(conn)
++    summary["promoted"] = promote_llm_candidates(conn, cfg)
++    summary["decisions"] = getattr(promote_llm_candidates, "_last", None)
+ 
+     # 邮件增量（失败不影响 sync 结果）
+     try:
+@@ -621,19 +808,17 @@
+     snap = ""
+     try:
+         snap = backup.snapshot(cfg, "pre-digest")
+-    except Exception:
+-        pass
++    except Exception as exc:
++        # 破坏性操作前必须有快照（OpenSpec R-LIFE-02）；失败即中止，不得静默。
++        raise RuntimeError("digest aborted: pre-digest snapshot failed (%s)"
++                           % type(exc).__name__) from exc
+     conn = connect(cfg.db_path)
+     init_db(conn)
+     store = MemoryStore(conn, journal=backup.journaler(cfg))
+-    now = now_iso()
+-    cur = conn.execute(
+-        "UPDATE memory SET status='active', valid_from=COALESCE(valid_from, ?),"
+-        " updated_at=? WHERE status='candidate'"
+-        " AND (source_type NOT LIKE 'llm:%' OR COALESCE(confidence, 0) >= ?)",
+-        (now, now, LLM_AUTO_PROMOTE))
+-    promoted = cur.rowcount
+-    conn.commit()
++    # 与 sync 收尾共用同一裁决器：同一批数据只有一种命运。
++    from . import promote_policy
++    stats = promote_policy.decide(conn, cfg)
++    promoted = int(stats.get("promote", 0))
+ 
+     merged = 0
+     rows = [dict(r) for r in conn.execute(
+
+====================================================================================================
+### FILE: sync_receipt.py
+====================================================================================================
+# EOL: old=CRLF new=CRLF; old_final_newline=True new_final_newline=True
+--- shipped/sync_receipt.py
++++ current/sync_receipt.py
+@@ -24,6 +24,20 @@
+         attempt_at = report.get("finished_at") or report.get("started_at")
+         success_at = report.get("finished_at") if report.get("status") == "ok" else None
+         err = None if report.get("status") == "ok" else (report.get("error_type") or report.get("status"))
++        # 被动同步（outlook=disabled）不得抹掉最近一次真实邮件运行的进度摘要：
++        # 面板依赖 latest.outlook 展示 windows_*/remaining_days/failures。
++        # 仅当新回执没有有效邮件段时，继承旧回执的 outlook 段（其余字段照常更新）。
++        merged = dict(report)
++        new_ol = merged.get("outlook") or {}
++        if not isinstance(new_ol, dict) or new_ol.get("status") in (None, "disabled"):
++            try:
++                row = conn.execute("SELECT latest FROM plugin_sync_receipt WHERE id=1").fetchone()
++                if row and row[0]:
++                    old_ol = (json.loads(row[0]) or {}).get("outlook")
++                    if isinstance(old_ol, dict) and old_ol.get("status") not in (None, "disabled"):
++                        merged["outlook"] = old_ol
++            except Exception:
++                pass
+         conn.execute(
+             "INSERT INTO plugin_sync_receipt(id, latest, last_success_at, last_attempt_at, last_error)"
+             " VALUES(1, ?, ?, ?, ?)"
+@@ -31,7 +45,7 @@
+             " last_success_at=coalesce(excluded.last_success_at, plugin_sync_receipt.last_success_at),"
+             " last_attempt_at=excluded.last_attempt_at,"
+             " last_error=excluded.last_error",
+-            (json.dumps(report, ensure_ascii=False), success_at, attempt_at, err),
++            (json.dumps(merged, ensure_ascii=False), success_at, attempt_at, err),
+         )
+ 
+ 
+
+====================================================================================================
+### NEW FILE vs shipped tgz (complete): src/aimem/runtime_freshness.py
+====================================================================================================
+# EOL: LF; final_newline=True; content_lines=79
+"""运行时新鲜度自检（R-EMAIL-10）。
+
+根因背景：长驻 stdio MCP 进程不会热加载已 import 的模块。磁盘代码改对了，
+运行中的服务仍可能跑旧代码（mail-history-backfill 归档后 MCP 链路仍走旧调度器、
+schema_version 被旧 db 模块写回 '4'，均为同一根因）。
+
+机制：启动时对关键模块算内容 SHA-256（内存指纹），status 时重算磁盘指纹对比。
+不一致只报告 stale_runtime=true，不自动重启、不拒绝服务——重启是有损操作，
+决定权留给用户/宿主。用内容哈希而非 mtime：OneDrive 同步会改 mtime 造成误报。
+"""
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+# 关键模块：调度与回填链路 + schema + 运行时入口。改动任何一个都需要重启。
+_CRITICAL_RELS = (
+    "scheduler.py",
+    "db.py",
+    "email/backfill.py",
+    "email/plan_spec.py",
+    "email/migrate.py",
+    "email/progress.py",
+    "email/outlook_com.py",
+)
+
+
+def _pkg_root() -> Path:
+    return Path(__file__).resolve().parent
+
+
+def disk_fingerprint(root: Path | None = None) -> str:
+    """关键模块当前磁盘内容的联合指纹（含 plugin_runtime.py / sync_receipt.py）。"""
+    root = root or _pkg_root()
+    files = [root / rel for rel in _CRITICAL_RELS]
+    files.append(root.parent / "plugin_runtime.py")
+    files.append(root.parent / "sync_receipt.py")
+    h = hashlib.sha256()
+    for fp in sorted(files, key=lambda p: str(p)):
+        h.update(str(fp.name).encode("utf-8"))
+        h.update(b"\0")
+        try:
+            h.update(fp.read_bytes())
+        except OSError:
+            h.update(b"<missing>")
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def memory_fingerprint(root: Path | None = None) -> str:
+    """本进程启动时冻结的指纹。首次调用时计算并缓存（进程生命周期内不变）。"""
+    global _MEM_FINGERPRINT
+    if _MEM_FINGERPRINT is None:
+        _MEM_FINGERPRINT = disk_fingerprint(root)
+    return _MEM_FINGERPRINT
+
+
+_MEM_FINGERPRINT: str | None = None
+
+
+def freshness(conn, root: Path | None = None) -> dict:
+    """status 用：对比内存指纹与磁盘指纹，返回 stale_runtime 与建议。"""
+    mem = memory_fingerprint(root)
+    disk = disk_fingerprint(root)
+    stale = mem != disk
+    out = {"stale_runtime": stale,
+           "code_fingerprint": mem[:8],
+           "disk_fingerprint": disk[:8]}
+    if stale:
+        out["hint"] = ("插件代码在本进程启动后被修改；请重启 aimem 插件运行时"
+                       "（面板开关或重启 DSH）使新代码生效。")
+    # 持久化内存指纹供事后审计（幂等；失败不影响 status）。
+    try:
+        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('runtime_code_fingerprint', ?)",
+                     (mem,))
+        conn.commit()
+    except Exception:
+        pass
+    return out
+
+
+====================================================================================================
+### NEW FILE vs shipped tgz (complete): src/aimem/promote_policy.py
+====================================================================================================
+# EOL: LF; final_newline=True; content_lines=188
+"""自动裁决（无人工评审）：确定性质量分 -> promote / weak / reject / expire。
+
+设计前提：
+- 模型自报 confidence 未经校准、且在 0.85 处堆叠，单独用作阈值没有分辨力；
+  因此质量分同时纳入谓词权重、证据锚定、重复复述、来源权重与噪音惩罚。
+- 低分记忆不直接删除：删除后同一事实会因确定性 ID 复活，且 llm_extract_state
+  已记账导致不可恢复。改为 weak（复用 candidate 状态 + decay_at TTL）与 rejected 墓碑。
+- 全部为纯函数 + 单条 UPDATE，可重放、可在同一事务内回滚。
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timedelta, timezone
+
+from .util import now_iso
+
+POLICY_VERSION = "v1"
+
+# 谓词的稳定度权重：身份 > 偏好 > 决策 > 事实 > 事件
+PREDICATE_WEIGHT = {
+    "身份": 0.90, "偏好": 0.85, "决策": 0.80, "事实": 0.70,
+    "事件": 0.50, "文档": 0.45,
+}
+
+# 来源权重：用户显式 remember > 会话规则/模型抽取 > 邮件（高敏感、无外发）
+SOURCE_WEIGHT = {
+    "remember": 1.00, "manual": 1.00, "dsh": 0.80,
+    "email_outlook": 0.60, "generic_xlsx": 0.60,
+}
+
+# 一次性任务噪音：批次号 / 临时产出文件 / 任务动作 / 具体时间区间 —— 不是稳定事实。
+# 注意不要匹配泛化的 ".json/.md"，那会把真实的工具偏好误伤。
+_NOISE = re.compile(
+    r"(batch[_ -]?\d+|_batch/|_label\d*/|"
+    r"\S+\.(json|md|py|xlsx|txt|csv)\b|"
+    r"(写入|读取|写到|存放|输出到)\s*\S+|"
+    r"pday\s*在|时间范围限定|\d{8}\s*至\s*\d{8})",
+    re.I)
+# 瞬时情绪/试探性表述
+_TRANSIENT = re.compile(r"(觉得|有点|一下|随便|试试|临时|暂时|待定|再看看)")
+
+# 阈值由 dry-run 分布标定：候选落在 0.435–0.735（步长 0.05）。
+# 0.68 以上为稳定偏好/决策；0.50–0.68 为可召回但不主导的弱记忆（带 TTL）；
+# 0.50 以下是被噪音惩罚压过头的一次性任务细节。
+DEFAULT_POLICY = {
+    "promote_at": 0.68,
+    "weak_at": 0.50,
+    "weak_ttl_days": 30,
+    "reject_noise": True,
+}
+
+
+def settings(cfg) -> dict:
+    """读取 quality 策略；缺失时回落默认值，非法值不污染运行。"""
+    raw = (getattr(cfg, "quality", None) or {})
+    out = dict(DEFAULT_POLICY)
+    for k, default in DEFAULT_POLICY.items():
+        v = raw.get(k, default)
+        if isinstance(default, bool):
+            out[k] = bool(v)
+        elif isinstance(default, (int, float)) and isinstance(v, (int, float)):
+            out[k] = float(v)
+    if not 0.0 <= out["weak_at"] <= out["promote_at"] <= 1.0:
+        out.update(DEFAULT_POLICY)
+    if not 0 <= out["weak_ttl_days"] <= 3650:
+        out["weak_ttl_days"] = DEFAULT_POLICY["weak_ttl_days"]
+    return out
+
+
+def _conf_norm(conf) -> float:
+    try:
+        v = float(conf)
+    except (TypeError, ValueError):
+        return 0.5
+    return min(1.0, max(0.0, (v - 0.5) / 0.45))
+
+
+def _source_weight(source_type: str) -> float:
+    s = (source_type or "").strip()
+    if s.startswith("llm:"):
+        return 0.75
+    return SOURCE_WEIGHT.get(s, 0.70)
+
+
+def score(row, *, repeats: int = 0, anchored: bool = False, policy: dict | None = None) -> tuple:
+    """返回 (quality, reasons)。row 需含 predicate/value/confidence/source_type。"""
+    p = policy or DEFAULT_POLICY
+    value = str(row["value"] or "")
+    reasons: dict = {}
+
+    q = 0.45 * _conf_norm(row["confidence"])
+    q += 0.20 * PREDICATE_WEIGHT.get(str(row["predicate"] or ""), 0.60)
+    q += 0.15 * (1.0 if anchored else 0.0)
+    q += 0.10 * (1.0 if repeats >= 2 else 0.0)
+    q += 0.10 * _source_weight(row["source_type"])
+
+    if policy is None or p.get("reject_noise", True):
+        if _NOISE.search(value):
+            q -= 0.25
+            reasons["noise"] = True
+        if _TRANSIENT.search(value) and len(value) < 25:
+            q -= 0.15
+            reasons["transient"] = True
+    if len(value) < 8:
+        q = 0.0
+        reasons["too_short"] = True
+    reasons["repeats"] = repeats
+    return round(min(1.0, max(0.0, q)), 4), reasons
+
+
+def decide(conn, cfg, *, now: str | None = None, dry_run: bool = False) -> dict:
+    """对一个候选批次自动裁决。幂等：已裁决且内容未变的候选不会重复处理。"""
+    from .redact import contains_secret
+
+    p = settings(cfg)
+    now = now or now_iso()
+    stats = {"promote": 0, "weak": 0, "reject": 0, "expire": 0, "skipped": 0,
+             "policy": POLICY_VERSION}
+
+    # ① TTL 到期：weak 转 retracted（软删，保留证据与审计）
+    ttl_sql = ("UPDATE memory SET status='retracted', valid_to=COALESCE(valid_to, ?),"
+               " note='ttl-expired', updated_at=? WHERE status='candidate'"
+               " AND decay_at IS NOT NULL AND decay_at <= ?")
+    if not dry_run:
+        stats["expire"] = conn.execute(ttl_sql, (now, now, now)).rowcount
+    else:
+        stats["expire"] = conn.execute(
+            ttl_sql.replace("SET status='retracted',", "SET status=status,"),
+            (now, now, now)).rowcount
+
+    rows = conn.execute(
+        "SELECT memory_id, predicate, value, scope, confidence, source_type,"
+        " quality, decay_at FROM memory WHERE status='candidate'"
+        " AND (quality IS NULL OR decay_at IS NULL)").fetchall()
+    for r in rows:
+        repeats = conn.execute(
+            "SELECT COUNT(DISTINCT e.source_id) FROM memory_evidence me"
+            " JOIN evidence e ON e.evidence_id=me.evidence_id WHERE me.memory_id=?",
+            (r["memory_id"],)).fetchone()[0] or 0
+        anchored = conn.execute(
+            "SELECT 1 FROM memory_evidence me JOIN evidence e ON e.evidence_id=me.evidence_id"
+            " WHERE me.memory_id=? AND LENGTH(TRIM(COALESCE(e.excerpt,''))) >= 8 LIMIT 1",
+            (r["memory_id"],)).fetchone() is not None
+        q, why = score(r, repeats=repeats, anchored=anchored, policy=p)
+
+        if contains_secret(r["value"] or ""):
+            action, why["secret"] = "reject", True
+        elif q >= p["promote_at"]:
+            action = "promote"
+        elif q < p["weak_at"]:
+            action = "reject"
+        else:
+            action = "weak"
+
+        decay = (datetime.now(timezone.utc) + timedelta(days=p["weak_ttl_days"])
+                 ).replace(microsecond=0).isoformat() if action == "weak" else ""
+
+        if dry_run:
+            stats[action] += 1
+            continue
+        if action == "promote":
+            conn.execute(
+                "UPDATE memory SET status='active', valid_from=COALESCE(valid_from, ?),"
+                " quality=?, updated_at=?, note='auto:'||? WHERE memory_id=?",
+                (now, q, now, POLICY_VERSION, r["memory_id"]))
+        elif action == "weak":
+            conn.execute(
+                "UPDATE memory SET quality=?, decay_at=?, updated_at=?, note='weak:'||?"
+                " WHERE memory_id=?", (q, decay, now, POLICY_VERSION, r["memory_id"]))
+        else:
+            conn.execute(
+                "UPDATE memory SET status='rejected', quality=?, updated_at=?, note=?"
+                " WHERE memory_id=?",
+                (q, now, "auto-reject:secret" if why.get("secret") else
+                 "auto-reject:" + POLICY_VERSION, r["memory_id"]))
+        conn.execute(
+            "INSERT INTO review_decision(memory_id, action, quality, reason,"
+            " policy_ver, decided_at) VALUES(?,?,?,?,?,?)"
+            " ON CONFLICT(memory_id) DO UPDATE SET action=excluded.action,"
+            " quality=excluded.quality, reason=excluded.reason,"
+            " policy_ver=excluded.policy_ver, decided_at=excluded.decided_at",
+            (r["memory_id"], action, q, json.dumps(why, ensure_ascii=False),
+             POLICY_VERSION, now))
+        stats[action] += 1
+    if not dry_run:
+        conn.commit()
+    return stats
+
+
+====================================================================================================
+### NEW FILE vs shipped tgz (complete): src/aimem/redact.py
+====================================================================================================
+# EOL: LF; final_newline=True; content_lines=55
+"""敏感信息脱敏：证据锚定之前统一处理，避免凭据明文进台账。
+
+设计约束：
+- 锚定校验（quote in body）必须在**原文**上做，redact 只在写库前调用；
+- 保留摘要前缀，仍可判断"同一个 token 出现了两次"，但不可还原；
+- 幂等：已脱敏文本再跑一次结果不变（不重复包裹）。
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+
+# 形如 KEY=VALUE / KEY: VALUE 的凭据；值至少 16 位以避免误伤普通短词
+_ASSIGN = re.compile(
+    r"(?P<key>[A-Za-z_][A-Za-z0-9_]{0,60}"
+    r"(?:TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|ACCESS_KEY|PRIVATE_KEY|CLIENT_SECRET)"
+    r"[A-Za-z0-9_]{0,20})"
+    r"(?P<sep>\s*[=:]\s*)"
+    r"(?P<val>[A-Za-z0-9_\-\.\/\+=]{16,})",
+    re.I,
+)
+
+# 形如 sk-xxxx / ghp_xxxx 的裸密钥
+_BARE = re.compile(
+    r"(?P<val>\b(?:sk-[A-Za-z0-9_\-]{20,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9\-]{10,}))"
+)
+
+_PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S)
+
+REDACTED = re.compile(r"<REDACTED:[0-9a-f]{8}>")
+
+
+def _tag(value: str) -> str:
+    return "<REDACTED:%s>" % hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()[:8]
+
+
+def redact(text) -> str:
+    """把凭据替换为不可还原的摘要标签；对已脱敏文本幂等。"""
+    if not text:
+        return text if text is None else str(text)
+    out = _PEM.sub(lambda m: _tag(m.group(0)), str(text))
+    out = _ASSIGN.sub(lambda m: m.group("key") + m.group("sep") + _tag(m.group("val")), out)
+    out = _BARE.sub(lambda m: _tag(m.group("val")), out)
+    return out
+
+
+def contains_secret(text) -> bool:
+    """是否包含未脱敏的凭据（用于自动裁决的硬拦截）。"""
+    if not text or not isinstance(text, str):
+        return False
+    if REDACTED.search(text) and not (
+            _ASSIGN.search(_ASSIGN.sub(lambda m: m.group("key"), text))
+            or _BARE.search(text) or _PEM.search(text)):
+        return False
+    return bool(_ASSIGN.search(text) or _BARE.search(text) or _PEM.search(text))
+
+
+====================================================================================================
+### NEW FILE vs shipped tgz (complete): src/aimem/email/backfill.py
+====================================================================================================
+# EOL: LF; final_newline=True; content_lines=331
+"""历史回填调度：把"每轮每文件夹一个窗口"升级为"有预算的窗口批次 + 轮转"。
+
+实测基线（Outlook COM，本机 9 个文件夹，33 天窗口）：
+- 单次 scan_window 固定开销 110-150ms，与跨度基本无关；
+- 每封邮件约 20ms；
+- 两年（709 天）约 22 个窗口/文件夹，总计约 1 分钟。
+
+因此默认每文件夹每轮 40 个窗口（≈3.6 年跨度），一次同步即可覆盖两年。
+预算存在是为了防止单个文件夹异常（超密、网络盘）拖垮整轮，不是为了限速。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+
+from .progress import Window, _minute
+from .plan_spec import MAX_SPAN_HOURS
+
+class _DenseWindow(RuntimeError):
+    """扫描窗口被截断：本窗口邮件数超过 limit，必须细化后重试。"""
+
+
+# 细化最多 8 级：33 天 / 2^8 ≈ 3 小时。再密的文件夹应调大 scan limit 而不是无限细分。
+DENSE_MAX_DEPTH = 8
+
+
+DEFAULT_BUDGET = {
+    "max_windows_per_folder": 40,   # 每文件夹每轮窗口上限（40 x 33d ≈ 3.6 年）
+    "wall_ms": 240000,              # 单轮墙钟预算，防异常文件夹拖垮整轮
+    "stop_on_errors": 3,            # 累计错误数超过即收尾
+}
+
+
+@dataclass
+class Task:
+    folder: str
+    scope_key: str
+    window: Window
+    kind: str          # "forward" | "gap"
+    priority: int
+
+
+@dataclass
+class PlanOutcome:
+    tasks: list = field(default_factory=list)
+    caught_up: list = field(default_factory=list)
+    remaining_days: dict = field(default_factory=dict)
+    truncated: dict = field(default_factory=dict)
+    migrations: dict = field(default_factory=dict)
+    dense: dict = field(default_factory=dict)
+    ceilings: dict = field(default_factory=dict)
+
+
+def budget_settings(email_cfg):
+    """读取 email.budget，非法值回落默认（预算不是安全边界，宽容即可）。"""
+    raw = (email_cfg or {}).get('budget') or {}
+    if not isinstance(raw, dict):
+        return dict(DEFAULT_BUDGET)
+    out = dict(DEFAULT_BUDGET)
+    for key, default in DEFAULT_BUDGET.items():
+        value = raw.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+            continue
+        out[key] = int(value)
+    if out['max_windows_per_folder'] < 1:
+        out['max_windows_per_folder'] = 1
+    return out
+
+
+def plan_windows(conn, plans, identities, *, now, budget=None, gaps_of=None):
+    """为每个文件夹规划本轮窗口。纯决策：只读 DB，不扫描。
+
+    now 必须由调用方统一传入并冻结，否则各文件夹的 ceiling 不一致，
+    窗口拼接会出现 1 分钟缝隙或重叠。
+    """
+    from . import migrate as M
+
+    budget = budget or DEFAULT_BUDGET
+    now = _minute(now)
+    outcome = PlanOutcome()
+    per_folder = max(1, int(budget.get('max_windows_per_folder', 40)))
+    span = timedelta(hours=MAX_SPAN_HOURS)
+
+    for plan in plans:
+        identity = identities.get(plan.folder)
+        if identity is None:
+            continue
+        key = _scope_key(plan, identity)
+        merged = M.migrate(conn, new_key=key, folder=plan.folder,
+                           store_id=identity[0], folder_id=identity[1],
+                           floor=plan.floor, ceiling=plan.ceiling)
+
+        # 缺口优先：起点改早后遗留的空洞必须先补，否则历史永远缺失。
+        # 缺口可能长达数百天，必须按同一跨度上限切片——单个扫描窗口永远不超过
+        # MAX_SPAN_HOURS，否则后端会直接拒绝。
+        gap_used = 0
+        for gap_start, gap_end in M.pending_gaps(conn, key):
+            cursor = gap_start
+            while cursor < gap_end and gap_used < per_folder:
+                end = min(cursor + span, gap_end)
+                outcome.tasks.append(Task(plan.folder, key, Window(cursor, end),
+                                          "gap", 0))
+                cursor = end
+                gap_used += 1
+            if gap_used >= per_folder:
+                break
+
+        cursor = _covered_to(conn, key)
+        ceiling = min(plan.ceiling, now)
+        remaining = max(0, (ceiling - cursor).total_seconds() / 86400.0)
+        outcome.remaining_days[plan.folder] = round(remaining, 1)
+        outcome.ceilings[plan.folder] = ceiling
+
+        # 密集退化：上一轮被截断的窗口，本轮把跨度缩小一半再试。
+        depth = dense_depth(conn, key)
+        folder_span = span / (2 ** depth) if depth else span
+        outcome.dense[plan.folder] = depth
+
+        # 前向窗口与缺口共享同一个窗口预算，避免缺口挤爆一轮。
+        # 旧实现 count = per_folder - gap_budget：无缺口时 gap_budget=per_folder
+        # → count=per_folder → 循环条件恒假，前向窗口一个都不排（真机靠缺口路径
+        # 才碰巧跑通）。改为显式累计已用窗口数。
+        count = gap_used
+        while cursor < ceiling and count < per_folder:
+            end = min(cursor + folder_span, ceiling)
+            outcome.tasks.append(Task(plan.folder, key, Window(cursor, end),
+                                      "forward", 10))
+            cursor = end
+            count += 1
+        if cursor >= ceiling:
+            outcome.caught_up.append(plan.folder)
+        else:
+            outcome.truncated[plan.folder] = round(
+                (ceiling - cursor).total_seconds() / 86400.0, 1)
+        outcome.migrations[plan.folder] = merged
+
+    # 迁移结果必须落盘：run_batch 中途回滚时不能把水位的建立一起撤掉，
+    # 否则下一次规划又会重复建表、重复登记，且进度永远无法累积。
+    conn.commit()
+    return outcome
+
+
+def _scope_key(plan, identity):
+    from .progress import _key
+    return _key(plan.folder, identity[0], identity[1], plan.floor)
+
+
+DENSE_TABLE = 'outlook_dense_state'
+
+
+def dense_depth(conn, key):
+    """该文件夹当前需要细化的深度（0 = 正常跨度）。"""
+    conn.execute('CREATE TABLE IF NOT EXISTS ' + DENSE_TABLE +
+                 ' (scope_key TEXT PRIMARY KEY, depth INTEGER NOT NULL DEFAULT 0)')
+    row = conn.execute('SELECT depth FROM ' + DENSE_TABLE +
+                       ' WHERE scope_key=?', (key,)).fetchone()
+    return int(row[0]) if row else 0
+
+
+def bump_dense(conn, key, *, maximum=None):
+    """窗口被截断后加深一级，使下一轮用更细的窗口重试。"""
+    depth = dense_depth(conn, key) + 1
+    if maximum is not None:
+        depth = min(depth, maximum)
+    conn.execute('INSERT INTO ' + DENSE_TABLE + ' (scope_key, depth) VALUES(?,?) '
+                 'ON CONFLICT(scope_key) DO UPDATE SET depth=excluded.depth',
+                 (key, depth))
+    return depth
+
+
+def clear_dense(conn, key):
+    """该文件夹恢复正常跨度。"""
+    dense_depth(conn, key)          # 确保表存在
+    conn.execute('UPDATE ' + DENSE_TABLE + ' SET depth=0 WHERE scope_key=?', (key,))
+
+
+def _covered_to(conn, key):
+    row = conn.execute('SELECT covered_to FROM outlook_progress WHERE scope_key=?',
+                       (key,)).fetchone()
+    if row is None:
+        return None
+    return _minute(datetime.fromisoformat(row[0]))
+
+
+def _ceiling_of(outcome, task, now):
+    """该文件夹本轮允许推进到的上界（已统一冻结，不会随时间漂移）。"""
+    return min(outcome.ceilings.get(task.folder, now), now)
+
+
+def run_batch(conn, outcome, backend, identities, *, scan, ingest, now,
+              budget=None, on_error=None):
+    """按任务顺序执行；每个窗口成功后立刻推进水位并提交。
+
+    scan(folder, identity, window) -> (window, RecentEmailScan)
+    ingest(folder, identity, window, hits, counters) -> None（逐封入库并自行提交）
+
+    水位只在窗口被完整扫描且入库无错时推进——这是唯一的不变量。
+    """
+    from time import monotonic
+
+    from . import migrate as M
+    from .progress import advance
+
+    budget = budget or DEFAULT_BUDGET
+    started = monotonic()
+    stats = {
+        "windows_total": len(outcome.tasks), "windows_done": 0,
+        "windows_failed": 0, "deferred": 0, "dense": 0,
+        "new": 0, "seen": 0, "scanned": 0, "errors": 0, "wall_ms": 0,
+        "ingest_errors": 0, "ingested_new": 0, "ingested_seen": 0,
+        "failures": [],
+    }
+    limit_ms = int(budget.get('wall_ms', 240000))
+    error_cap = int(budget.get('stop_on_errors', 3))
+    dense_bumped = set()
+
+    for index, task in enumerate(outcome.tasks):
+        if stats['errors'] >= error_cap:
+            stats['deferred'] += len(outcome.tasks) - index
+            stats["aborted"] = "error_budget"
+            break
+        if (monotonic() - started) * 1000 > limit_ms:
+            stats['deferred'] += len(outcome.tasks) - index
+            stats["aborted"] = "wall_budget"
+            break
+
+        if task.scope_key in dense_bumped:
+            # 本轮该文件夹已判定为过于密集，剩余窗口留到下一轮用更细跨度处理。
+            stats['deferred'] += 1
+            continue
+        identity = identities.get(task.folder)
+        if identity is None:
+            stats['windows_failed'] += 1
+            stats['errors'] += 1
+            continue
+        counters = {'new': 0, 'seen': 0, 'errors': 0}
+        ingested = {'new': 0, 'seen': 0}
+        try:
+            window, recent = scan(task.folder, identity, task.window)
+            stats['scanned'] += 1
+            stats['errors'] += int(getattr(recent, 'errors', 0) or 0)
+            if getattr(recent, 'truncated', False):
+                # 窗口内邮件数超过 limit，说明这个窗口没扫全。此时绝不能推进
+                # 水位——否则被截掉的邮件会被永久跳过。交给下一轮用更细的
+                # 窗口重试（dense_depth 由 plan_windows 逐轮细化）。
+                stats['dense'] = stats.get('dense', 0) + 1
+                raise _DenseWindow(window)
+            ingest(task.folder, identity, window, recent.hits, counters)
+            # ingest 内部逐封提交：即使后面判定窗口失败，这些邮件也已经落库。
+            # 所以 new/seen 必须立刻累加，否则统计会漏报已经生效的入库
+            # （真机上出现过 idx +1 而 new=0 的矛盾）。
+            ingested['new'] += counters['new']
+            ingested['seen'] += counters['seen']
+            # 单封邮件入库失败的处理：
+            # - 少量离散失败（正文读取超时、单封解析异常）属正常噪声。若整窗回退，
+            #   两年历史里只要有几封坏邮件，这个文件夹就永远推不动（旧实现正是
+            #   因此让窗口永久卡死）。
+            # - 但失败率过高说明是系统性故障（权限/身份/后端不可用），此时必须
+            #   回退并不推进水位，否则会静默跳过整段历史。
+            failed = int(counters.get('errors') or 0)
+            if failed:
+                stats['ingest_errors'] = stats.get('ingest_errors', 0) + failed
+                # 封级失败根因留痕（R-EMAIL-10）：即使窗口整体推进，也要能排查
+                # 是哪一窗、什么原因。只记摘要，不含邮件正文。
+                detail = counters.get('first_error')
+                if detail and len(stats['failures']) < 20:
+                    stats['failures'].append({
+                        'folder': task.folder, 'kind': task.kind,
+                        'window': [task.window.start.isoformat(), task.window.end.isoformat()],
+                        'error': ('ingest(%d): %s' % (failed, detail))[:200]})
+                attempted = failed + int(ingested['new']) + int(ingested['seen'])
+                if failed * 2 > attempted:
+                    raise RuntimeError('ingest failure rate too high (%d/%d)' % (failed, attempted))
+            if task.kind == 'gap':
+                # 缺口窗口在 covered_to 之下，推进水位会倒退；只用标记表记录完成。
+                M.close_gap(conn, task.scope_key, task.window.start)
+            else:
+                # 前向窗口串行推进：plan_windows 生成的起点链在批次开始时是对的，
+                # 但每推进一个窗口，后续窗口的起点就相对水位前移了一段。
+                # 执行时以真实水位为起点重锚定，跨度保持不变——这样既维持了
+                # CAS 的"只能从当前检查点向前推进"语义，也不会因预排起点失配。
+                current = _covered_to(conn, task.scope_key)
+                if current is None or current > window.end:
+                    raise RuntimeError('Outlook checkpoint changed')
+                span_seconds = (window.end - window.start).total_seconds()
+                window = Window(current, min(current + timedelta(seconds=span_seconds),
+                                            _ceiling_of(outcome, task, now)))
+                if window.end <= window.start:
+                    raise RuntimeError('Outlook checkpoint changed')
+                if not advance(conn, task.scope_key, window, complete=True):
+                    raise RuntimeError('Outlook checkpoint changed')
+            conn.commit()
+            stats['windows_done'] += 1
+            if task.kind != 'gap':
+                # 前向窗口成功说明该跨度已能扫全，恢复正常跨度。
+                clear_dense(conn, task.scope_key)
+            conn.commit()
+        except _DenseWindow as exc:
+            # 密集窗口是可恢复状态，不是硬错误：加深一级后下一轮重试，
+            # 且不计入 stop_on_errors，避免一个密集文件夹拖垮整轮。
+            conn.rollback()
+            stats['windows_failed'] += 1
+            # 每轮每个文件夹最多加深一级：同一轮里 22 个窗口都被截断，
+            # 说明的是"这个跨度太粗"，而不是"要连降 22 级"。
+            if task.scope_key not in dense_bumped:
+                dense_bumped.add(task.scope_key)
+                bump_dense(conn, task.scope_key, maximum=DENSE_MAX_DEPTH)
+                conn.commit()
+            if on_error is not None:
+                on_error(task, exc)
+        except Exception as exc:
+            conn.rollback()
+            stats['windows_failed'] += 1
+            stats['errors'] += 1
+            # 失败必须能自解释：只报 errors=1 而不写清哪个文件夹、什么异常，
+            # 增量卡住时无从排查（真机上 CAC - SYS 曾失败一次却无任何线索）。
+            failures = stats.setdefault('failures', [])
+            if len(failures) < 20:
+                failures.append({'folder': task.folder, 'kind': task.kind,
+                                 'window': [task.window.start.isoformat(),
+                                            task.window.end.isoformat()],
+                                 'error': '%s: %s' % (type(exc).__name__, str(exc)[:200])})
+            if on_error is not None:
+                on_error(task, exc)
+        # ingest 内部逐封提交，落库量与窗口成败无关：无论走哪条分支，
+        # 已入库的邮件都必须计入统计（真机上曾出现 idx +1 而 new=0）。
+        stats['ingested_new'] += ingested['new']
+        stats['ingested_seen'] += ingested['seen']
+
+    stats['wall_ms'] = int((monotonic() - started) * 1000)
+    return stats
+
+
+====================================================================================================
+### NEW FILE vs shipped tgz (complete): src/aimem/email/migrate.py
+====================================================================================================
+# EOL: LF; final_newline=False; content_lines=140
+"""水位迁移：历史起点被改早时，保住已有进度，并把缺口登记为待补扫区间。
+
+背景：progress._key() = sha256(folder, store_id, folder_id, floor)。
+起点变了 scope_key 就变，旧水位不被继承——过去扫过的进度看起来归零。
+
+这里不反算旧 key（那需要穷举 floor，不可靠），而是显式记一张索引表：
+每次建立水位时登记 (folder, store_id, folder_id, floor, scope_key)，
+迁移时按身份查最接近的历史水位。
+
+迁移规则：
+- 新 key 已存在      → 不动。
+- 起点变早（本需求） → 继承旧 covered_to；[新floor, 旧floor) 登记为缺口。
+- 起点变晚           → 旧进度仍有效，以新 floor 起步。
+- 无历史水位          → 从新 floor 起步。
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+PROGRESS = 'outlook_progress'
+INDEX = 'outlook_progress_index'
+GAP = 'outlook_backfill_gap'
+
+
+def ensure_tables(conn):
+    conn.execute('CREATE TABLE IF NOT EXISTS ' + PROGRESS +
+                 ' (scope_key TEXT PRIMARY KEY, covered_to TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS ' + INDEX + ' ('
+                 ' scope_key TEXT PRIMARY KEY, folder TEXT NOT NULL,'
+                 ' store_id TEXT NOT NULL, folder_id TEXT NOT NULL, floor TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS ' + GAP + ' ('
+                 ' scope_key TEXT NOT NULL, gap_start TEXT NOT NULL, gap_end TEXT NOT NULL,'
+                 ' done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope_key, gap_start))')
+
+
+def _minute(value):
+    return value.astimezone(timezone.utc).replace(second=0, microsecond=0)
+
+
+def register(conn, *, scope_key, folder, store_id, folder_id, floor):
+    """登记水位的身份与起点，供后续迁移查找。"""
+    ensure_tables(conn)
+    conn.execute('INSERT INTO ' + INDEX +
+                 ' (scope_key, folder, store_id, folder_id, floor) VALUES(?,?,?,?,?) '
+                 'ON CONFLICT(scope_key) DO UPDATE SET floor=excluded.floor',
+                 (scope_key, folder, store_id, folder_id, _minute(floor).isoformat()))
+
+
+def migrate(conn, *, new_key, folder, store_id, folder_id, floor, ceiling):
+    """确保 new_key 存在并尽量继承旧进度。返回迁移报告（由调用方写审计）。"""
+    ensure_tables(conn)
+    floor, ceiling = _minute(floor), _minute(ceiling)
+
+    row = conn.execute('SELECT covered_to FROM ' + PROGRESS +
+                       ' WHERE scope_key=?', (new_key,)).fetchone()
+    if row is not None:
+        register(conn, scope_key=new_key, folder=folder, store_id=store_id,
+                 folder_id=folder_id, floor=floor)
+        return {'status': 'already_present', 'covered_to': row[0], 'gap_days': 0.0}
+
+    # 必须在使用新起点去查历史之前完成继承，否则会把刚登记的自己当成"历史"。
+    prior = _prior_checkpoint(conn, folder, store_id, folder_id, floor, new_key)
+    register(conn, scope_key=new_key, folder=folder, store_id=store_id,
+             folder_id=folder_id, floor=floor)
+    if prior is None:
+        conn.execute('INSERT INTO ' + PROGRESS + ' (scope_key, covered_to) VALUES(?,?)',
+                     (new_key, floor.isoformat()))
+        return {'status': 'fresh', 'covered_to': floor.isoformat(), 'gap_days': 0.0}
+
+    old_floor, old_covered = prior
+    # 旧覆盖已伸到新起点之后：直接继承，不需要补扫。
+    if old_covered <= floor:
+        conn.execute('INSERT INTO ' + PROGRESS + ' (scope_key, covered_to) VALUES(?,?)',
+                     (new_key, floor.isoformat()))
+        return {'status': 'inherited', 'covered_to': floor.isoformat(), 'gap_days': 0.0}
+
+    # 新起点早于旧起点：旧进度仍然有效，但 [floor, old_floor) 从没扫过，
+    # 必须登记为缺口，否则这段历史会永远静默地缺失。
+    if old_floor > floor:
+        inherit = min(old_covered, ceiling)
+        conn.execute('INSERT INTO ' + PROGRESS + ' (scope_key, covered_to) VALUES(?,?)',
+                     (new_key, inherit.isoformat()))
+        conn.execute('INSERT INTO ' + GAP + ' (scope_key, gap_start, gap_end, done)'
+                     ' VALUES(?,?,?,0) ON CONFLICT(scope_key, gap_start) DO NOTHING',
+                     (new_key, floor.isoformat(), _minute(old_floor).isoformat()))
+        return {'status': 'inherited_with_gap', 'covered_to': inherit.isoformat(),
+                'gap_days': round((_minute(old_floor) - floor).total_seconds() / 86400.0, 2),
+                'prior_floor': _minute(old_floor).isoformat()}
+
+    # 旧起点不晚于新起点：旧覆盖已经包含新起点之后的全部已扫内容，直接继承。
+    conn.execute('INSERT INTO ' + PROGRESS + ' (scope_key, covered_to) VALUES(?,?)',
+                 (new_key, min(old_covered, ceiling).isoformat()))
+    return {'status': 'inherited', 'covered_to': min(old_covered, ceiling).isoformat(),
+            'gap_days': 0.0}
+
+
+
+def _prior_checkpoint(conn, folder, store_id, folder_id, floor, exclude_key):
+    """同身份、已覆盖范围与新区间有交集的历史水位。
+
+    不能用 SQL 的 `floor < ?` 比较：时间戳是带偏移的 ISO 文本，字典序与时间序
+    不一致（"-05:00" / "+08:00" 等偏移会让 ORDER BY 彻底错乱）。这里取回候选后
+    在 Python 里用 datetime 比较。
+
+    选取规则：优先「起点 <= 新起点 且 覆盖到新起点之后」的那个（真正重叠），
+    其次取覆盖得最远的那个——宁可少继承，也不能把不重叠的进度错认成已扫。
+    """
+    rows = conn.execute(
+        'SELECT i.floor, p.covered_to FROM ' + INDEX + ' i JOIN ' + PROGRESS + ' p'
+        ' ON p.scope_key = i.scope_key WHERE i.folder=? AND i.store_id=? AND i.folder_id=?'
+        ' AND i.scope_key<>?', (folder, store_id, folder_id, exclude_key)).fetchall()
+    overlapping, later = [], []
+    for raw_floor, covered in rows:
+        try:
+            old_floor = _minute(datetime.fromisoformat(raw_floor))
+            old_covered = _minute(datetime.fromisoformat(covered))
+        except (TypeError, ValueError):
+            continue
+        if old_floor <= floor and old_covered > floor:
+            overlapping.append((old_floor, old_covered))
+        elif old_covered > floor:
+            later.append((old_floor, old_covered))
+    if overlapping:
+        return min(overlapping, key=lambda pair: pair[0])
+    if later:
+        return min(later, key=lambda pair: pair[0])
+    return None
+
+
+def pending_gaps(conn, scope_key):
+    """尚未补扫的缺口区间（时间正序）。"""
+    ensure_tables(conn)
+    return [(datetime.fromisoformat(s), datetime.fromisoformat(e)) for s, e in
+            conn.execute('SELECT gap_start, gap_end FROM ' + GAP +
+                         ' WHERE scope_key=? AND done=0 ORDER BY gap_start', (scope_key,))]
+
+
+def close_gap(conn, scope_key, gap_start):
+    conn.execute('UPDATE ' + GAP + ' SET done=1 WHERE scope_key=? AND gap_start=?',
+                 (scope_key, _minute(gap_start).isoformat()))
+
+
+====================================================================================================
+### NEW FILE vs shipped tgz (complete): src/aimem/email/plan_spec.py
+====================================================================================================
+# EOL: LF; final_newline=False; content_lines=152
+"""邮件历史范围解析：把配置解析成每个文件夹一份确定的 FolderPlan。
+
+设计要点（详见 openspec change `mail-history-backfill`）：
+- 只做纯解析：不碰数据库、不碰 COM，因此可以完整单测。
+- 四种意图显式表达：recent_days / absolute / interval / all。
+- 优先级：folder_plans > email.history > plugin_outlook_history_from
+  > plugin_outlook_recent_days。旧键只做兼容映射，不改语义。
+- 冲突即拒绝："不猜默认值"——非法组合直接抛 InvalidHistoryPlan，
+  绝不静默回退（静默回退正是历史上阈值被绕过、水位从未启用的根因）。
+"""
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+MODES = ("recent_days", "absolute", "interval", "all")
+
+# 单窗口跨度硬上限：与 outlook_com.scan_window 的 max_span 保持一致
+MAX_SPAN_HOURS = 792          # 33 天
+MIN_SPAN_MINUTES = 1
+
+
+class InvalidHistoryPlan(ValueError):
+    """配置自相矛盾；调用方必须让整次 Outlook 同步失败，而不是猜一个默认值。"""
+
+
+@dataclass(frozen=True)
+class FolderPlan:
+    folder: str
+    mode: str
+    floor: datetime            # 分钟对齐、UTC、含
+    ceiling: datetime          # 分钟对齐、UTC；interval 为静态上界
+    fingerprint: str           # floor/静态上界变化即变化，用于检测进度迁移
+    source: str                # 该 plan 来自哪一层配置，便于排障
+
+    @property
+    def span_days(self):
+        return (self.ceiling - self.floor).total_seconds() / 86400.0
+
+
+def _minute(value, field_name):
+    if not isinstance(value, datetime) or value.utcoffset() is None:
+        raise InvalidHistoryPlan('%s must be an offset-aware datetime' % field_name)
+    return value.astimezone(timezone.utc).replace(second=0, microsecond=0)
+
+
+def _parse_iso(text, field_name):
+    if not isinstance(text, str) or not text.strip():
+        raise InvalidHistoryPlan('%s must be an ISO-8601 string with an offset' % field_name)
+    try:
+        parsed = datetime.fromisoformat(text.strip())
+    except ValueError:
+        raise InvalidHistoryPlan('%s is not a valid ISO-8601 timestamp' % field_name)
+    return _minute(parsed, field_name)
+
+
+def _fingerprint(mode, floor, ceiling):
+    raw = '\0'.join((mode, floor.isoformat(), ceiling.isoformat()))
+    return hashlib.sha256(raw.encode('utf-8')).hexdigest()[:16]
+
+
+def normalize_spec(spec, *, now, source):
+    """把一个 {mode,...} 规格解析成 (mode, floor, ceiling)。纯函数，可单测。"""
+    if not isinstance(spec, dict):
+        raise InvalidHistoryPlan('%s must be an object' % source)
+    mode = spec.get('mode')
+    if mode not in MODES:
+        raise InvalidHistoryPlan('%s.mode must be one of %s' % (source, ', '.join(MODES)))
+    now = _minute(now, 'now')
+
+    if mode == "recent_days":
+        days = spec.get('days')
+        if not isinstance(days, int) or isinstance(days, bool) or days <= 0:
+            raise InvalidHistoryPlan('%s.days must be a positive integer' % source)
+        if spec.get('from') or spec.get('to'):
+            raise InvalidHistoryPlan('%s.days must not be combined with from/to' % source)
+        floor = now - timedelta(days=days)
+        return mode, _minute(floor, source), now
+
+    if mode == "absolute":
+        floor = _parse_iso(spec.get('from'), source + '.from')
+        if spec.get('to'):
+            raise InvalidHistoryPlan('%s.to is only valid with mode=interval' % source)
+        if floor > now:
+            raise InvalidHistoryPlan('%s.from must not be in the future' % source)
+        return mode, floor, now
+
+    if mode == "interval":
+        floor = _parse_iso(spec.get('from'), source + '.from')
+        ceiling = _parse_iso(spec.get('to'), source + '.to')
+        if floor >= ceiling:
+            raise InvalidHistoryPlan('%s requires from < to' % source)
+        return mode, floor, ceiling
+
+    # mode == 'all'：不探测最老邮件（代价高且不可靠），由调用方显式给出 floor。
+    floor = _parse_iso(spec.get('from'), source + '.from')
+    if spec.get('to'):
+        raise InvalidHistoryPlan('%s.to is only valid with mode=interval' % source)
+    return mode, floor, now
+
+
+def _legacy_spec(email_cfg, *, now, legacy_days_default):
+    """把旧键映射成新规格；优先级与旧代码保持一致。"""
+    if 'plugin_outlook_history_from' in email_cfg:
+        return ({'mode': 'absolute', 'from': email_cfg['plugin_outlook_history_from']},
+                'legacy:plugin_outlook_history_from')
+    if 'plugin_outlook_recent_days' in email_cfg:
+        return ({'mode': 'recent_days', 'days': email_cfg['plugin_outlook_recent_days']},
+                'legacy:plugin_outlook_recent_days')
+    return None, None
+
+
+def resolve_folder(email_cfg, folder, *, now, legacy_days_default=3):
+    """按既定优先级解析单个文件夹的历史范围。非法配置抛 InvalidHistoryPlan。"""
+    overrides = email_cfg.get('folder_plans') or {}
+    if not isinstance(overrides, dict):
+        raise InvalidHistoryPlan('email.folder_plans must be an object')
+    if folder in overrides:
+        mode, floor, ceiling = normalize_spec(overrides[folder], now=now,
+                                             source='email.folder_plans[%s]' % folder)
+        return FolderPlan(folder, mode, floor, ceiling,
+                          _fingerprint(mode, floor, ceiling), 'folder_plans')
+
+    history = email_cfg.get('history')
+    if history:
+        mode, floor, ceiling = normalize_spec(history, now=now, source='email.history')
+        return FolderPlan(folder, mode, floor, ceiling,
+                          _fingerprint(mode, floor, ceiling), 'history')
+
+    spec, source = _legacy_spec(email_cfg, now=now, legacy_days_default=legacy_days_default)
+    if spec is None:
+        # 没有任何历史意图：沿用旧的“只见近期、不建水位”路径。
+        spec = {'mode': 'recent_days', 'days': legacy_days_default}
+        source = 'default'
+    mode, floor, ceiling = normalize_spec(spec, now=now, source=source)
+    return FolderPlan(folder, mode, floor, ceiling,
+                      _fingerprint(mode, floor, ceiling), source)
+
+
+def resolve_all(email_cfg, folders, *, now, legacy_days_default=3):
+    """解析所有授权文件夹。任一非法即整体失败，不返回部分结果。"""
+    if not isinstance(folders, (list, tuple)) or not folders:
+        raise InvalidHistoryPlan('no Outlook folder is authorized')
+    plans, seen = [], set()
+    for folder in folders:
+        if folder in seen:
+            continue
+        seen.add(folder)
+        plans.append(resolve_folder(email_cfg, folder, now=now,
+                                    legacy_days_default=legacy_days_default))
+    return tuple(plans)

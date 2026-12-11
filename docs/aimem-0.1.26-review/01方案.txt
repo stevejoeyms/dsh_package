@@ -1,0 +1,407 @@
+aimem 插件改造复盘与复刻指南（0.1.23 → 0.1.26+会话修复层）
+给评审者：本包共 4 个文件，自包含，不需要任何脚本或本机环境即可评审。 目标：让你在旧版本（0.1.23）上逐文件复刻出与当前运行版本完全一致的代码，并理解每处改动的方案动机。 配套文件：
+
+02-host.diff — 宿主/面板层：4 个文件的完整 unified diff + 2 个新增 JS 文件全文
+03-python-core.diff — Python 核心层：14 个文件的完整 unified diff + 6 个新增 Python 模块全文
+04-session-hotfix.diff — 会话修复层（最后一个 OpenSpec 变更）：相对出厂 0.1.26 tgz 的 11 文件 diff + 6 个新模块全文
+复刻路径：拿 0.1.23 源码树，按 02、03 应用（每个 FILE 段是标准 unified diff，n=3 上下文；NEW FILE 段直接整文件创建），再删除第 6 节列出的废弃文件，即得到最终状态。04 用于单独评审/核对最后一层修复，不必重复应用（02+03 已含其全部结果）。 字节级保证：02+03 已在本地做过"应用→与最终树逐字节比对"验证，75 个文件全部一致（含 CRLF/LF 与文件末尾换行差异，见各段 # EOL: 元数据行）。
+
+1. 版本基线与差异总览
+1.1 三个基线
+基线	来源	说明
+旧版 0.1.23	plugins/local-aimem-memory-0.1.23.tgz（2026-12-10 19:08）	你手上"之前版本"的完整源码，本包所有 a/ 侧 diff 以此为基准
+出厂 0.1.26	plugins/local-aimem-memory-0.1.26.tgz（2026-12-11 09:05）	升级包：含宿主重构+LLM桥+质量分裁决+脱敏，但不含邮件回填三模块与运行时新鲜度
+当前运行版	home/profiles/desktop/node_modules/@local/aimem-memory（指纹 d27f9f4b）	出厂 0.1.26 + 本会话四个 OpenSpec 变更中的后两个（回填、运行时修复）+ UI/UX 修复
+注意：package.json 与 __init__.py 的版本号都是 0.1.26，但当前运行版比出厂 tgz 多了 6 个新模块和 11 个文件的修改——版本号相同不代表代码相同，这正是本次事故根因之一（见 §4.4）。
+
+1.2 文件级差异清单（0.1.23 → 当前）
+新增 8 个文件（全文在 02/03 的 PART 2）：
+
+文件	大小	职责	属于哪个变更
+aimem-admin.js	6.1KB	宿主 admin RPC 服务（owner 鉴权、busy 门、模型目录读取）	0.1.26 升级
+aimem-llm-bridge.js	14.2KB	回环 HTTP 桥：Python 经宿主 ctx.llm 调模型，密钥不落盘	0.1.26 升级
+src/aimem/promote_policy.py	7.8KB	五因子质量分裁决器（promote/weak/reject 三态 + TTL）	no-review-gate
+src/aimem/redact.py	2.1KB	凭据脱敏（落库前最后一道，幂等）	no-review-gate
+src/aimem/email/plan_spec.py	6.8KB	历史范围配置解析（4 模式 + 按文件夹覆盖 + 非法即拒）	mail-history-backfill
+src/aimem/email/migrate.py	7.1KB	水位迁移（继承旧进度 + 缺口登记）	mail-history-backfill
+src/aimem/email/backfill.py	15.5KB	预算批次调度（plan_windows + run_batch + 密集退化）	mail-history-backfill
+src/aimem/runtime_freshness.py	2.9KB	运行时新鲜度自检（内容指纹冻结/对比）	fix-backfill-runtime
+修改 18 个文件（diff 在 02/03 的 PART 1）：
+
+文件	旧行数→新行数	hunk数	主要改动
+client.cjs	432→634	22	面板整体重写（htm→createElement）+ 进度组件 + 新鲜度横幅 + 指令文案修正
+index.js	280→96	9	宿主入口瘦身：admin/LLM桥拆出，删除队列与文档面板
+plugin_runtime.py	1093→1359	21	窗口物化、回填接线、admin_status 增强、新鲜度、PluginApi 包装
+src/aimem/scheduler.py	756→955	28	回填分支、续扫修复、质量分裁决接线、脱敏接线
+src/aimem/llm.py	223→380	12	DSH 注册表解析→宿主桥调用（bridge chat）
+src/aimem/db.py	222→248	6	schema 4→5（3 新列 + review_decision 表 + 回填三表）
+src/aimem/config.py	139→142	6	删 base_url/api_key，加 quality 配置块
+sync_receipt.py	57→71	2	回执合并语义（被动同步不覆盖邮件摘要）
+src/aimem/mcp_server.py	338→345	1	status 透出 freshness
+src/aimem/ledger.py	288→292	4	落库前脱敏 + 确定性 ID 用脱敏值
+src/aimem/kg_extract.py	201→192	5	走桥调用、model_tag
+src/aimem/llm_extract.py	128→123	5	走桥调用、锚定后脱敏
+src/aimem/email/outlook_com.py	410→414	3	跨度上限 1天→33天、返回 last_received
+src/aimem/email/progress.py	118→124	2	CAS 按时刻比较、游标取整到分钟
+src/aimem/email/backend.py	65→68	1	协议加 last_received/truncated
+package.json	45→51	5	版本、files、inject 依赖、devDeps
+README.md	108→102	14	面板用法、回填说明、Regular 提示词更新
+src/aimem/__init__.py	3→3	1	版本号 0.1.22→0.1.26
+删除 43 个文件（复刻时直接删，无需 diff）：
+
+document-panel-host.js（/aimem 文档面板宿主，0.1.23 起移除该功能）
+src/aimem/tests/ 整个目录（42 个文件：测试与 fixtures 不再随包发布；持久化测试套件移到工作区 aimem-memory-dev/tests/，见 §7）
+未变 49 个文件：extract/* 适配器、document_* 本地文档链路、graph/relations/retrieval/embed 等核心不动。
+
+1.3 配置与数据库差异（复刻后需要知道的运行态变化）
+config.json 新增键（旧→新）：
+
+email.history：{"mode":"absolute","from":"2025-01-01T00:00:00+08:00"}（本机实际值；四种模式见 §4.3）
+email.budget：{"max_windows_per_folder":40,"wall_ms":240000,"stop_on_errors":3}
+quality：{"promote_at":0.68,"weak_at":0.50,"weak_ttl_days":30,"reject_noise":true}
+embedding.provider="local-bge"（替代旧的 base_url/api_key/model 三键，旧键会被清除）
+llm 不再有 base_url/api_key；provider/model 只是可选 pin，跟随 DSH 目录
+数据库 schema 4→5（全部 ADD COLUMN / CREATE TABLE IF NOT EXISTS，不重建表）：
+
+memory 加 3 列：quality REAL、quality_at TEXT、decay_at TEXT
+新表 review_decision（裁决审计，memory_id 主键）
+新表 outlook_progress_index、outlook_backfill_gap、outlook_dense_state（回填三表，由 migrate.ensure_tables / backfill 建）
+meta.runtime_code_fingerprint：长驻进程启动时冻结的代码指纹（新鲜度审计）
+2. 方案层：四个 OpenSpec 变更的 Why / What
+按时间顺序，每个变更都走了 proposal → design → tasks → spec deltas → 验证 → 归档的完整流程。
+
+2.1 bootstrap-cac-memory-loop（运维基线，不改代码）
+Why：0.1.26 装好后没有任何可复现的端到端流程；LLM 抽取从未真正运行（llm_extract_state=0 行）；邮件无文件夹级水位。
+What：清空历史台账（21 张业务表点名逆序 DELETE + VACUUM，先在线备份）、建立 OpenSpec 规格体系（5 能力 19 需求 26 场景）、四段标准流程闭环取证。
+对复刻的意义：无代码改动，但它确立的验收标准（锚定通过率 100%、二次同步 no_change、integrity_check=ok）是后面所有变更的回归基线。
+2.2 no-review-gate-and-mail-watermark（取消人工评审 + 邮件水位激活）
+Why：①晋升阈值硬编码 0.9，49 条候选永久滞留（实测全落在 0.60–0.85，21 条堆在 0.85 同一档——单阈值无分辨力）；②邮件水位引擎完整但启用条件依赖一个从未被写过的配置键，outlook_progress 恒 0 行；③巡检发现 1 条 active 记忆 + 9 条 evidence 明文持久化了 MCP 令牌。
+What：
+A. promote_policy.py 五因子质量分裁决器（置信度 0.45 + 谓词 0.20 + 锚定 0.15 + 复述 0.10 + 来源 0.10 − 噪音惩罚），三态 promote/weak/reject；weak 带 30 天 TTL，到期转 retracted 而非删除（确定性 ID 会让删除的记忆"复活"，降级才可逆）。
+B. plugin_outlook_recent_days 首次运行物化为绝对 UTC 起点写回 config（滑动窗口会让水位永远追不上 now，增量退化成全量重扫）；窗口扫描从"按索引截断"改为"按 last_received 续扫"。
+C. redact.py 在 add_evidence/add_memory 落库前脱敏（锚定校验必须用原文，所以脱敏只能在锚定之后）；历史数据一次性重写。
+D. digest 快照失败不再静默吞异常；_migrate 不再吞所有错误。
+实测结果：49 候选 → 20 promote / 11 weak / 18 reject；9 文件夹水位建立；全库明文凭据 0。
+2.3 mail-history-backfill（邮件历史回填：709 轮 → 1 轮）
+Why：用户要消化 2025–2026 两年邮件，旧结构在数学上不可行：每轮每文件夹只扫 1 个窗口且 batch_minutes=1440（1 天），709 天=709 轮≈30 天；scan_window 硬性拒绝 >1 天窗口；改起点会换 scope_key 导致旧进度"看起来归零"；密集窗口抛异常后永久卡死。
+关键实测：扫描耗时由邮件数决定而非跨度（1 天 151ms / 33 天 130ms）——1 天粒度是纯结构性浪费。
+What：三个新模块（plan_spec / migrate / backfill，见 §4.3）+ 跨度上限放宽到 33 天 + 密集退化（跨度减半，最多 8 级）+ 真机暴露的 6 个缺陷修复（datetime 导入缺失、CAS 字符串比较永不推进、续扫游标带秒被判非法、零长度窗口、单封失败整窗回退、密集深度每窗加深）。
+实测结果：9 文件夹 146 窗口 39.6 秒扫完，email_index 1995 封、证据 18552 条、active 53→2038。
+重要备注：本变更的验证当时由脚本直调完成，常驻 MCP 进程仍跑旧代码——这个断裂由下一个变更修复。
+2.4 fix-backfill-runtime-and-observability（运行时新鲜度 + 可观测性，本会话主体）
+Why（根因实锤）：长驻 stdio MCP 进程不热加载已 import 的模块。代码改对了，运行中的服务仍是旧进程（PID 15780），252 条 sync_log 零 windows_* 字段、schema_version 被旧 db 模块写回 '4'。此前"双源文件"假设（GATE-D-05）被证伪：单一包副本，pyc 反汇编确认 LOAD_CONST '5'。
+What：
+6 项代码修复：a) 密集以 truncated 状态表达而非异常；b) 同分钟超限原地死循环 → floored<=scan_start 即密集；c) 续扫游标 +1min 跳过同分钟剩余邮件 → floor(last_received) 含该分钟重扫；d) plan_windows 前向窗口预算 count=per_folder-gap_budget 无缺口时恒假 → 显式累计 gap_used；e) _ingest_mail_hits 缺 decisions 键 KeyError → setdefault；f) 回执白名单补 12 个回填字段 + failures 明细。
+runtime_freshness.py：启动冻结关键模块 SHA-256（内容级，不用 mtime——OneDrive 会误报），status 透出 stale_runtime/code_fingerprint/disk_fingerprint/hint；不自动重启、不拒绝服务。
+两个数据链路真 bug：被动同步把 latest.outlook 覆盖为 disabled（→ record() 合并继承）；PluginApi.status 包装层吞掉基类新增的 freshness 字段（→ 显式并入）。
+UI/UX：stale_runtime 警示横幅、MailRunSummary 进度组件、初始化指令改为预算批次语义（旧文案还在教"每天只推进一天"）、LLM 表单阈值文案修正（旧写"置信度≥0.9"，实际质量分≥0.68）、增量指令补进度回报要求。
+持久化测试套件 74/74（fake_backend 驱动真实代码路径，不依赖 Outlook COM）。
+实测结果：重启后 stale_runtime=false、指纹 d27f9f4b 双侧一致、schema 自愈 '5'；MCP sync_now 回执首次完整透传 windows 9/9、caught_up 9、errors=0、wall_ms=2531；email_index 1998 零重复；recall/graph/embedding 四段闭环。
+3. 实现方式：架构与数据流
+3.1 进程拓扑（复刻后必须理解）
+Code block
+
+
+DSH Desktop (Electron 宿主, Node)
+ ├─ index.js（插件宿主入口）
+ │   ├─ aimem-admin.js   ← owner-only RPC：status / saveLlm / models
+ │   ├─ aimem-llm-bridge.js ← 回环 HTTP 桥（127.0.0.1 随机端口 + token）
+ │   └─ spawn python plugin_runtime.py（长驻 stdio MCP 子进程）
+ │        ├─ mcp_server.Api（recall/remember/sync_now/status…）
+ │        ├─ PluginApi（包装层：注入本地授权/桥环境变量）
+ │        └─ scheduler → email.backfill → outlook_com（COM 只读）
+ └─ client.cjs（Web 面板，classic script，无构建步骤）
+      └─ ctx.connection.rpc → /api aimem/admin → 短命 python admin-status 进程
+关键点：
+
+长驻 MCP 进程不热加载。改任何 .py 后必须重启该进程才生效。重启方式已实锤：dsh-mcp-client connection.ts 的 onclose→scheduleReconnect 会自动重拉（~1s），Stop-Process 旧 python PID 即安全重启；重启后 10–30s 内 MCP 工具短暂不可用属正常。
+admin-status 是独立短命进程，每次面板刷新都新起一个 python 读库。所以它能看到"磁盘最新代码"，而长驻服务可能还是旧的——新鲜度对比正是利用这一点：admin 进程算磁盘指纹，与长驻进程落库的内存指纹比对。
+LLM 调用走宿主桥：Python 不持有密钥，经 AIMEM_LLM_BRIDGE_URL/TOKEN 调宿主 ctx.llm；模型目录来自 DSH catalog。base_url/api_key 在配置里被禁止并清除。
+client.cjs 是 classic script，宿主直接伺服，无打包步骤；面板刷新即生效。require() 只有平台种子模块（react 可用，htm 不可用——所以新版全部用 React.createElement）。
+3.2 邮件回填数据流（新）
+Code block
+
+
+sync_now(include_outlook=true)
+ → load_local()：_materialize_history_window（recent_days 一次性物化）
+ → scheduler._has_history_intent(ecfg)?
+    ├─ 否 → 旧路径（每轮每文件夹 1 窗口，行为不变）
+    └─ 是 → _sync_email_backfill:
+         plan_spec.resolve_all（非法配置 → InvalidHistoryPlan 整体失败）
+         backfill.plan_windows（纯决策，只读 DB）:
+           migrate.migrate（继承旧水位 + 登记缺口）
+           缺口优先切片（≤33天/窗）→ 前向窗口（共享预算，gap_used 显式累计）
+           密集退化：dense_depth 每轮最多 +1，跨度减半
+         backfill.run_batch（墙钟预算 + 错误上限）:
+           每窗执行时以真实 covered_to 重锚定
+           _scan_email_window → backend.scan_window（≤33天，返回 last_received/truncated）
+           truncated → 不推进水位，置 dense；否则续扫 floor(last_received)
+           完整覆盖 → advance()（CAS 按时刻比较）
+           单封失败不回退整窗（失败率>50%才回退），failures 记明细
+ → sync_receipt.record（白名单透传计数；被动同步合并继承旧邮件段）
+ → admin_status 投影 outlook.last_run → 面板 MailRunSummary
+3.3 质量分裁决数据流（新）
+Code block
+
+
+LLM 抽取 → 锚定校验（quote 必须在原文逐字命中，用原文）
+ → redact.redact（落库前脱敏，确定性 ID 用脱敏值）
+ → add_memory(status=candidate)
+ → promote_policy.rescore（sync 与 digest 共用）:
+    quality = 0.45*conf_norm + 0.20*predicate_w + 0.15*anchored
+            + 0.10*repeated + 0.10*source_w − noise_penalty
+    ≥0.68 → active；0.50–0.68 → candidate+decay_at(30d)；<0.50 → rejected
+    含未脱敏凭据 → 硬 reject
+    每条写 review_decision 审计（policy_ver=q1）
+ → TTL 到期：candidate+decay_at<now → retracted + note ttl-expired
+4. 逐文件改动详解（复刻时的注意事项）
+4.1 宿主层（02-host.diff）
+package.json：version 0.1.23→0.1.26；files 加 aimem-admin.js/aimem-llm-bridge.js、删 document-panel-host.js；devDependencies jsdom→react+react-test-renderer；dsh.client.inject 从 1 项扩到 5 项（connection/locale/ui-input-trigger/ui-layout/ui-workspace）。注意旧文件末尾无换行、新文件有（EOL 元数据已标注）。
+
+index.js（280→96 行，大幅瘦身）：
+
+删除：INSTRUCTIONS 两段 canned 指令（移到 client.cjs 的 buildInitializePrompt/buildIncrementalPrompt）、dsh-queue 队列机制（resolveQueueDir/takeQueuedInstruction）、documentService/createDocumentRunner 接线、admin 内联实现。
+新增：import aimem-admin.js 的 adminService/createAdminRunner、aimem-llm-bridge.js 的 createLlmBridge；apply() 里先起桥（llm.listen→env 注入）、再挂 MCP fiber、再挂 admin RPC（catalog 读取共享）、最后注册偏好 systemPrompt context（order 130）。
+launchOptions 保留 DSH_PYTHON 解析逻辑；桥环境变量经 env() 注入子进程。
+新文件是 CRLF（旧 LF），EOL 元数据已标注。
+client.cjs（432→634 行，整体重写）：
+
+渲染方式：htm 模板 → 纯 React.createElement（平台种子模块没有 htm）。
+新增组件：MailRunSummary（窗口进度条 role=progressbar、追平数、剩余天数/轮数、错误、密集提示、error_type/detail、失败明细折叠≤5 条）；stale_runtime 警示横幅（role=alert，指纹对比+重启指引）。
+指令文案：buildInitializePrompt 改为预算批次语义（40 窗/轮×33 天/窗，remaining_days/est_rounds_remaining 续跑），替换旧"每目录每天最多推进 1 天"；buildIncrementalPrompt 补进度回报字段与 stale_runtime 提醒；LLM 表单阈值文案改"质量分≥0.68 生效 / 0.50–0.68 弱记忆 30 天 TTL / 更低否决"。
+summarize() 增补 last_run 进度与 stale 警告。
+@aimem 触发器保留；/aimem 文档面板移除。
+挂载：status.outlook.last_run 存在时渲染 MailRunSummary。
+README.md：面板用法、回填说明（email.history 四模式）、Regular 提示词改用增量指令原文。新文件末尾无换行。
+
+aimem-admin.js（新，146 行）：owner 鉴权（peer.principal.kind==='owner' + 三重 signal 检查）、busy 门、请求白名单校验（status 只许 1 键；saveLlm 只许 enabled/allowed_sources/model，pin 必须 provider+model 双键且形状合法；allowed_sources 只许 'dsh'）、models 动作免 busy 门（只读目录）、createAdminRunner 用 spawn 短命 python admin-status/admin-set-llm，8KB 请求/512KB 响应/30s 超时上限。文件末尾无换行。
+
+aimem-llm-bridge.js（新，~370 行）：127.0.0.1 随机端口 HTTP 服务，token 鉴权；/chat 转发 ctx.llm；catalog 读 listProviders/listModels；describeSelection 给出当前 DSH 路由（注入 AIMEM_LLM_PROVIDER/MODEL）；dispose 关闭并 abort 所有在途请求。
+
+4.2 Python 核心层（03-python-core.diff）
+src/aimem/init.py：版本号一行。
+
+src/aimem/config.py：llm 默认块删 provider/base_url/api_key/model 四键（保留 timeout_s/max_batch_chars/allowed_sources/extract_kg）；新增 quality 默认块（0.68/0.50/30/true）；save() 序列化 quality；auto_promote_threshold 注释改"仅配置文件/CLI，面板不再写"。
+
+src/aimem/db.py：SCHEMA_VERSION '4'→'5'；_MEMORY_EXTRA_COLUMNS 三列幂等 ADD COLUMN；DDL 加 review_decision 表；init_db 补列逻辑。复刻注意：旧库升级靠 init_db 自动迁移，不要手工重建 memory 表。
+
+src/aimem/llm.py（223→380 行）：resolve() 从"DSH 注册表文件解析"改为"桥优先"——有 AIMEM_LLM_BRIDGE_URL 时 ep.bridge=True，chat() 走 _bridge_chat（HTTP POST 到回环桥，带 token）；新增 model_tag()（provider/model 标识，供证据溯源与去重哈希）；无桥时保留直连兜底（显式 provider/model pin）。这是密钥不落盘的关键。
+
+src/aimem/llm_extract.py / kg_extract.py：调用改走 llm.chat（自动经桥）；model_tag 用 llm.model_tag()；llm_extract 在锚定校验后、入库前调 redact。
+
+src/aimem/ledger.py：add_evidence/add_memory 内部落库前 redact；确定性 ID stable_id 用脱敏后的值计算（同一凭据始终落到同一 REDACTED 标签）。
+
+src/aimem/scheduler.py（756→955 行，最大改动）：
+
+顶部保留 LLM_AUTO_PROMOTE=0.9 常量但不再引用（兼容旧外部脚本导入）。
+_sync_email_folders 开头加 _has_history_intent 分支 → _sync_email_backfill（新函数 ~140 行：resolve_all→budget→身份校验→plan_windows→run_batch→计数汇总）。
+_scan_email_window：补 datetime 导入；返回 RecentEmailScan(truncated)；续扫游标 floor(last_received)（不是 +1min）；floored<=scan_start 判密集。
+_ingest_mail_hits：counters.setdefault("decisions",{})；失败明细记录 'ingest(%d): %s'[:200]，cap 20。
+裁决接线：sync 收尾调 promote_policy.rescore（cfg.quality）。
+复刻注意：密集判定、游标取整、gap_used 累计这三处是"看起来能跑但语义错"的高危点，务必按 diff 逐行核对（对应 FIX-D-04 / BF-D-04 / 预算恒假 bug）。
+src/aimem/email/outlook_com.py：_MAX_SCAN_HOURS=792（33 天）；scan_window 返回 last_received；跨度校验放宽。
+
+src/aimem/email/progress.py：advance() CAS 先把库中 covered_to 解析成 datetime 再比较（字符串字典序≠时间序，混合时区偏移时彻底错乱）；_minute() 向下取整。
+
+src/aimem/email/backend.py：协议 dataclass 加 last_received/truncated 字段。
+
+src/aimem/mcp_server.py：Api.status 末尾 update(runtime_freshness.freshness(self.conn))，异常时 stale_runtime=None+freshness_error。
+
+plugin_runtime.py（1093→1359 行）：
+
+启动即 _freshness.memory_fingerprint()（必须在任何业务调用前）。
+load_local：prepared 判定改为"sources 是 dict"（只写 LLM 配置的 config.json 不算来源授权）；_materialize_history_window（writer_lock 下一次性物化，失败打 stderr 不阻断）。
+sync_now 签名改 keyword-only include_outlook；_sync_and_record 白名单补 12 个回填字段+failures。
+admin_status：投影 outlook.last_run（17 计数字段+failures 前 5 每条 error≤200 字符）；新鲜度三字段（stored meta 指纹 vs 磁盘指纹）。
+**PluginApi.status 包装层显式并入 freshness（FIX-D-06：包装层覆盖基类方法会静默吞掉基类新增字段——改基类必须核对所有 override）。
+admin_main 命令分发位置调整（admin-status/admin-set-llm 提前）。
+sync_receipt.py：record() 合并语义——新 report 的 outlook.status 为 None/disabled 时，继承旧 latest.outlook（若有有效 status）。展示"最近一次有效运行"需要合并而非最后写入胜出（FIX-D-05）。
+
+4.3 六个新 Python 模块（全文在 03 PART 2，此处只讲设计要点）
+promote_policy.py：五因子权重与扣分项见 §2.2；阈值标定过程（49 条 dry-run 分布 0.435–0.735，取 0.70/0.60 试算后定 0.68/0.50）；weak 不删除的原因（确定性 ID 复活问题）；POLICY_VERSION='q1' 写审计。
+
+redact.py：三类正则（KEY=VALUE 凭据≥16 位、sk-/ghp_/xox 裸钥、PEM 私钥块）；_tag=sha256 前 8 位不可还原；幂等（已脱敏文本再跑不变）；contains_secret 供裁决硬拦截。
+
+email/plan_spec.py：四模式 recent_days/absolute/interval/all；优先级 folder_plans > email.history > plugin_outlook_history_from > plugin_outlook_recent_days；InvalidHistoryPlan 整体失败绝不静默回落（历史上静默回落正是水位从未启用的根因）；MAX_SPAN_HOURS=792。
+
+email/migrate.py：不反算旧 key（穷举 floor 不可靠），显式索引表 outlook_progress_index 登记 (folder,store_id,folder_id,floor,scope_key)；迁移四分支（already_present/fresh/inherited/inherited_with_gap）；缺口 [新floor,旧floor) 登记待补扫；先继承再登记自己（否则把自己当历史）。
+
+email/backfill.py：DEFAULT_BUDGET（40 窗/240s/3 错误）；plan_windows 纯决策只读 DB，now 统一冻结（否则各文件夹 ceiling 不一致出现缝隙）；缺口与前向共享预算（gap_used 显式累计）；run_batch 每窗重锚定、truncated 不推进、失败率>50%才回退整窗、failures cap 20 每条 error≤200 字符；dense_depth 每轮最多+1、上限 8 级（33天/2^8≈3小时）。
+
+runtime_freshness.py：_CRITICAL_RELS 7 个模块 + plugin_runtime.py + sync_receipt.py；disk_fingerprint 按文件名排序联合 SHA-256（缺失文件记 <missing>）；memory_fingerprint 进程内缓存；freshness() 对比+落库 meta.runtime_code_fingerprint+hint。不自动重启、不拒绝服务——重启是有损操作，决定权留给用户。
+
+4.4 会话修复层单独视图（04-session-hotfix.diff）
+如果你只想评审"最后一个变更做了什么"，看 04：它以出厂 0.1.26 tgz 为基准，11 个修改文件 + 6 个新模块。与 02+03 的关系：04 ⊂ (02+03 的结果)，应用 02+03 后无需再应用 04。04 的价值是把"升级包自带的改动"与"本会话修复"干净地分开。
+
+5. 复刻操作步骤（在旧版本上）
+解压 local-aimem-memory-0.1.23.tgz 得到 package/ 源码树（vendor/embed/licenses 原样保留，本包不涉及）。
+应用 02-host.diff PART 1 的 4 个 FILE 段（标准 unified diff，patch -p1 或逐段手工核对均可；注意各段 # EOL: 元数据指定的目标行尾与末尾换行）。
+按 PART 2 创建 aimem-admin.js、aimem-llm-bridge.js（整文件， honoring EOL 元数据）。
+应用 03-python-core.diff PART 1 的 14 个 FILE 段。
+按 PART 2 创建 6 个新 Python 模块。
+删除：document-panel-host.js、src/aimem/tests/ 整目录（42 文件）。
+核对：75 个文件与 final_manifest.json（本包附带哈希清单，见 §8）逐一比对 SHA-256。
+运行态配置（不属于代码复刻，但复刻后首次运行需要）：config.json 加 email.history/email.budget/quality 三块（值见 §1.3）；旧 llm.base_url/api_key 与 embedding.base_url/api_key/model 会被新代码清除，无需手工删。
+重启长驻 MCP 进程（杀 python PID 即可，宿主 ~1s 自动重拉），然后 status 验证 stale_runtime=false、schema_version='5'。
+6. 删除清单（43 个文件）
+Code block
+
+
+document-panel-host.js
+src/aimem/tests/__init__.py
+src/aimem/tests/test_adapters.py
+src/aimem/tests/test_candidates.py
+src/aimem/tests/test_chat_decisions.py
+src/aimem/tests/test_decision_restore.py
+src/aimem/tests/test_decision_sync.py
+src/aimem/tests/test_decisions.py
+src/aimem/tests/test_document_directory.py
+src/aimem/tests/test_document_local_cli.py
+src/aimem/tests/test_document_local_worker.py
+src/aimem/tests/test_document_once.py
+src/aimem/tests/test_document_panel_worker.py
+src/aimem/tests/test_document_recall.py
+src/aimem/tests/test_document_xlsx.py
+src/aimem/tests/test_dreaming.py
+src/aimem/tests/test_email_ingest.py
+src/aimem/tests/test_evidence_retrieval.py
+src/aimem/tests/test_graph.py
+src/aimem/tests/test_graph_paths.py
+src/aimem/tests/test_kg_extract.py
+src/aimem/tests/test_ledger.py
+src/aimem/tests/test_local_embed.py
+src/aimem/tests/test_mcp_api.py
+src/aimem/tests/test_msg_cursor.py
+src/aimem/tests/test_outlook_mailitem.py
+src/aimem/tests/test_outlook_progress.py
+src/aimem/tests/test_outlook_setup.py
+src/aimem/tests/test_owner_chat.py
+src/aimem/tests/test_preferences.py
+src/aimem/tests/test_relation_projection.py
+src/aimem/tests/test_relations.py
+src/aimem/tests/test_sync.py
+src/aimem/tests/test_sync_lock.py
+src/aimem/tests/test_tokenizer.py
+src/aimem/tests/test_v11.py
+src/aimem/tests/fixtures/claude_code/demo-proj/sess-0001.jsonl
+src/aimem/tests/fixtures/codex/sessions/2026/11/20/rollout-2026-11-20T01-00-00-00000000-0000-0000-0000-000000000001.jsonl
+src/aimem/tests/fixtures/dsh/sessions/--demo-proj--/session-0001/session.jsonl
+src/aimem/tests/fixtures/generic_md/notes/team.md
+src/aimem/tests/fixtures/kiro/sessions/abc123def4567890/sess_1111-2222/messages.jsonl
+src/aimem/tests/fixtures/kiro/sessions/abc123def4567890/sess_1111-2222/session.json
+src/aimem/tests/fixtures/qoder/projects/demo-app/sess-q1.jsonl
+7. 验证与回归证据（评审时可引用的事实）
+持久化测试套件：aimem-memory-dev/tests/（fake_backend.py 5KB + run_all.py 25KB），一条命令复跑：python -I -S -B tests/run_all.py。74/74 全绿（plan_spec 16 + migrate 6 + 矩阵 T1–T10 22 + 计数器 D1–D14 14 + runtime-fix E1–E9 16）。合成后端驱动真实 migrate/backfill/progress/scheduler 代码路径，不依赖 Outlook COM。
+真机 E2E（重启后）：stale_runtime=false、指纹 d27f9f4b 双侧一致、schema_version='5'；sync_now(include_outlook=true) 回执 windows_total=9/done=9/caught_up=9/remaining_days≈0/est_rounds_remaining=0/wall_ms=2531；new=2 真实新邮件、errors=0；9 新键水位推进、9 旧键不动；email_index 1996→1998 与 new=2 对账一致、duplicate_index=0；quick_check/integrity_check=ok；明文凭据 0；HARD_DENY 代码级强制（extraction_policy.py 含 email_outlook/generic_xlsx）；sync_enabled 保持 false；recall/graph/embedding 四段闭环。
+幂等：二次同步 new=0 seen=0 outcome=no_change wall_ms=1046。
+回执合并：include_outlook 同步后再跑被动同步，admin last_run 仍显示 windows 9/9 caught_up 9（不被 disabled 覆盖）。
+偏差沉淀（FIX-D-01..07，评审时值得重点看的经验教训）：
+长驻进程不热加载是"代码对了但行为没变"类故障的第一排查项（先核进程启动时间 vs 文件 mtime）。
+回执白名单是隐私边界也是可观测性瓶颈——扩白名单而非删白名单。
+合成测试必须走真实续扫/预算装配路径，等价装配漏传 budget 会掩盖真 bug。
+"无法前进"判定要用 floored<=scan_start 而非 step>=window.end（后者几乎永不触发）。
+持久化回执会被后续被动同步覆盖——展示"最近一次有效运行"需要合并语义而非最后写入胜出。
+包装层覆盖基类方法时，基类新增输出字段会被静默吞掉——改基类必须核对所有 override。
+行为变更后必须同步清理面向用户的指令与文案——过时引导比没有引导更糟。
+8. 最终树 SHA-256 清单（75 文件，核对用）
+完整清单见本文档末尾附录 A（75 文件逐一列出）。
+
+关键文件短哈希（前 16 位）：
+
+文件	sha256[:16]
+client.cjs	7fd6fe7b6d447c37
+plugin_runtime.py	39f38bbda7003159
+sync_receipt.py	b685a078b957b4d4
+src/aimem/scheduler.py	16657d7a47d8b27c
+src/aimem/db.py	187743e75e664f5f
+src/aimem/runtime_freshness.py	54761b1e4bb77155
+src/aimem/email/backfill.py	bb30706d25c46270
+运行时联合指纹（runtime_freshness 口径，9 文件）：d27f9f4b（内存=磁盘）。
+
+9. 评审建议关注点（按风险排序）
+scheduler.py 的续扫/密集/预算三处语义（§4.2）——历史上这三个点各出过一个"看起来能跑"的真 bug，diff 里都有注释标明旧行为何错。
+progress.py 的时刻比较——字符串比较陷阱在 migrate 与 advance 两处都出现过（BF-D-04）。
+plugin_runtime.py 的 PluginApi.status 包装——确认 freshness 显式并入（FIX-D-06）。
+sync_receipt.py 的合并语义——确认被动同步不覆盖邮件段（FIX-D-05）。
+redact 的位置——必须在锚定之后、落库之前；确定性 ID 用脱敏值。
+client.cjs 的指令文案——初始化/增量两段 prompt 与后端行为一致（预算批次、质量分阈值、进度字段）。
+runtime_freshness 的边界——只报告不重启；指纹用内容哈希不用 mtime。
+附录 A：完整 SHA-256 清单（75 文件）
+Code block
+
+
+cc31c76102832b3829166735f7a85994a355ae66349e501410aab4911d281160  README.md
+dfee7d479a354a20b8d1bf2bb3404b79a99801364ef48fd90922ee0ebe95e7ee  aimem-admin.js
+4244c8ceec17ed16c5d80a73e946d17cbbd41ef60edf666a740606516bf2953b  aimem-llm-bridge.js
+7fd6fe7b6d447c3755ce922397abd461c35920e2b6ff696836f13f66708f35b4  client.cjs
+7eb2113d5ce201d116b57a9d07801b4affd8a6f4d3ec5def948ad23427eb18fe  cordis.patch.yml
+9a33768a44e05f4557674d2171e631c09e537ae310f188882d6d3d9722006e73  embedding_runtime.py
+59e3d4cbb5b4dec8c96e59649c6c4f65867dd9cae634eef2937988b235b15768  icon.svg
+25b5631d0a20c015a54e060b2e7c9d8d84ea0293eb2d6f669d1a2454008a83da  index.js
+6fa772dcd158f252959ee0484796220857f01df838a1f8b1f7fc674ca92958ef  locale/en.json
+df5145205b4ed355678894a7a9801ba4dea3d57bf80c6a8e1598781651a07b27  locale/zh.json
+6f08a3985183f2c5b0aa67536eb43d4dc6461be70580027476353178ba0560f9  package.json
+39f38bbda7003159136daebfab02ea3cea9f9326e7e5aa9dba103e7a9334bc18  plugin_runtime.py
+5e61af6b870bbad10a13737feff999de69751d28fa87da3a237e4198816e43cf  src/aimem/__init__.py
+b2dd4917c4023ab49cab1a4526860cae1be841da4401cd58681a5a8b3135ff1b  src/aimem/backup.py
+5b646de12048b9fd50afe0ea72601b48b0127bc9110cc7dd57f333ae3c226c40  src/aimem/candidates.py
+4e1d129b98ecfe6cada41e5c76f75c24ddf292abfa7a00d6cdf04d23ef1b4b79  src/aimem/chat_decisions.py
+ae257d7d122387a833ed7a94993e32167d6d8a8913e6a8b98e09c9e4c1cc5859  src/aimem/chat_recall.py
+f7473890d37067e7cbc9b1b7c300b6c88f8f5ebaecef9f41eada3e5cb1dbdf2a  src/aimem/cli.py
+ebf1659fbcf257baeb144cf4cdce232e29ae0b1662bdf6227364d2d190cd71d9  src/aimem/config.py
+187743e75e664f5fbc8313fadfe7dca7c0034eeb6bbc2af6271f8287100f376a  src/aimem/db.py
+3f7d5cac7fe1f92406273c270cfa881e0ca7839b87d4df5c7e3025b28a575ced  src/aimem/decisions.py
+2cfaab16ddcccd929c920874ffce9f4c47eb538a4f12f2e1b692feebcf39e813  src/aimem/document_attachment_worker.py
+660714f272603e09f6ae6ad4a41a26222c7c195416562fbe62829136f266df51  src/aimem/document_directory.py
+e6bc135d43031c2e652c35c9eaf28fb8e7f63865cc12b2cd91e32b264c16b419  src/aimem/document_local_cli.py
+ffb71a6df96ef2280b2d6b7b33edb6b4dfece164e5977b8ac49db34ecefadbdb  src/aimem/document_local_worker.py
+f4541b3c8e1348640dce37c75c721374acd8227ec46a00da7794c7382524c388  src/aimem/document_once.py
+65b201646d21eaf433aa115966ed24c7f8814543188aba45fd432d64840c2330  src/aimem/document_panel_worker.py
+20989b377cb54f87a4a107397fa1f081a81ac8cb968bd713140c63349289aab1  src/aimem/document_recall.py
+5c2b79b8d081ac1b0c4960338a4485f74fd93a7e9df048623ad4c84b2d17528f  src/aimem/document_xlsx.py
+81e82fe4ae27268bfdcbe72667f004cebf9c8a8a758cc3d32aee35f52060c6a3  src/aimem/dreaming.py
+3f6430bc17679d73c814478d88a227f0bc4d8e407c9541812ad38b51e9affecc  src/aimem/email/__init__.py
+82564e881d06f8f2db1532c0ac77a56d91de8c28c5aec7902c44e4f1aed8f1fc  src/aimem/email/backend.py
+bb30706d25c4627089b9720a9a1d6d9db450d500487e2c82e84b83ef248a7da3  src/aimem/email/backfill.py
+f71fb0b942afd88740bba6a2ca37ce35c9f3af4a45a01fcc305871af91542b23  src/aimem/email/ingest.py
+7a5491415009452ff81eb873d89e1eb152d7e834138d011ec57efc9503440883  src/aimem/email/local_setup.py
+d289ab82d717771ea4595f7acf78b524b971e7a8d5f675035a8c8564c0e645b3  src/aimem/email/migrate.py
+a7f32a10d7ae7ee2c90aab0e4cebfe480f306635e5455a9d83d92215e8dfa0ba  src/aimem/email/outlook_com.py
+f5a3a108d9b82d169a5cffb814b9fca9b37004589c24031cc9a9bb0916de72cb  src/aimem/email/plan_spec.py
+89398ca854e284da43893af05e82c1e5d4cd5bc910be061d3cfc13d173ece344  src/aimem/email/progress.py
+0c4e88dbbae1b81ab92ca6f01231fbad15e22a7bc6083d7b95d50136968f8f5f  src/aimem/email/scope.py
+fe441abb7a145a762b8ac3a94ef634726ea526b9cb625c82a1902906b9adb134  src/aimem/embed.py
+2ae96d125d6e0f89647898209261ee8691a99ff44dd2cb8d4446df1fd523f45e  src/aimem/entity.py
+bcafbf576d8309c0d5f80227ca51b4e722059fa8bb8441638c01d4c21fbfdc8b  src/aimem/extract/__init__.py
+614a7a7eae81767006dbd1cf8fa93b1f3aee9a5dfba96c7681bbea7a9ba6ba10  src/aimem/extract/base.py
+b857d2568237f53f9f680907363a620e4b138d5e14bcfeafc79f24f25c256a32  src/aimem/extract/claude_code.py
+18ea32a1c1cf49d4c898b0b49d533b8a78964fc49d3b910d639497e6c82ee520  src/aimem/extract/codex.py
+1ff7d621cd5f9d457134bfca1ebaa2aa34d3937a68c125784cab6afa03bbf4bf  src/aimem/extract/copilot_cli.py
+abb1e80b1b2d41fb4fda131f5c3dab05fbe7cd605c48fac6a9b431cba43f8f30  src/aimem/extract/dsh.py
+28ecb4a957b5fff746a9f595fa1fc8bf75a2433f2fd4a8e507305e03324cc051  src/aimem/extract/generic.py
+e986a1778517bc231c2b2f9d743754cf743784748e4e48a8744bd3b79cf03ab3  src/aimem/extract/kiro.py
+247422c8ae9c0006aeb69953d76347e82f1889e485c67c51d2bf3db874fa02d0  src/aimem/extract/metabuddy.py
+2bd105ad1908ebc4701ae81b5caccf6f4a54814a30b3e1bccf9120bbf4356641  src/aimem/extract/registry.py
+0e9a43fb2a7da1b2976f5e40acc5d06986a4ba130cf46c9298026565e42e913a  src/aimem/extract/vscode_copilot.py
+c7bd59a870d02666678dc8b8d7d9d1ddb4a44e985ab69281fd1da970a2085633  src/aimem/extraction_policy.py
+77f293fa1583161f92c1d5584752b172690b8c22a1798de8ba9286fdeba15412  src/aimem/graph.py
+b28d1f1a6e8c65b220befd70c6a744c6bbe4c426ee5cc29523a41037c01c74ab  src/aimem/kg_extract.py
+35d8fa23b6ec0746621356c4b60d827391401bc691e4cdbfa03c7f52bf4c2907  src/aimem/ledger.py
+a74d464bcc726b692dc070464907d0c6c33c092738efb8a0fc2ac26b661beb5e  src/aimem/llm.py
+62b266190fd1982182106dc436016ad01469c71a431e0575a0208c146a602873  src/aimem/llm_extract.py
+df3edc5864bd6d9dabab91d6f4e9618bae455318dfaf424f36a7688c9b3705fe  src/aimem/mcp_server.py
+c201ad20d00833349e892acb4bf738e72426108f551ff758f28bb8f2bbfac5be  src/aimem/msg_cursor.py
+7d220872e0860c9b6f3f54a07acde1480a810bac3d3a1262989af398f083b829  src/aimem/owner_chat.py
+f518a4e7833fe96184d188f1c5d11a57fc403406c9f491c4ea2a0ae1ecee0e7c  src/aimem/owner_recall_lab.py
+e9f8433642747701f2e573ff203f4c02a5224351a075e8a472039a3589fa62c5  src/aimem/preferences.py
+bface55507c5339965ed2b65fc3ef8c1dc55e569c9b0098980f25f0f40e01258  src/aimem/promote_policy.py
+3d0a48001ca81db42a411a463c5e27b784da930156ee8223174dec151289c50d  src/aimem/redact.py
+357e9ee17b273ead3b11dbf6b1a96317f5857a49fdba29b6021a60a8bc3a1b3f  src/aimem/relation_projection.py
+e502118b1257a9abd0b4bb3728253e55007e0815f6a77e4405a633e747f87d05  src/aimem/relations.py
+c02cd5723ea740c66c455e4474941c73a3a46a5f9c8942e9a056d596670bc86d  src/aimem/retrieval.py
+54761b1e4bb771554c97341b60df2042aedf04c1848b770f7c7decffbae4747c  src/aimem/runtime_freshness.py
+16657d7a47d8b27c2052dac1db06329cfcf12e63f60972c407e2e50c41b78dc9  src/aimem/scheduler.py
+d8af3bc0a5eadddbf8eb759920efe6a61518d8c19282ef6ff269e5b358f4dfa0  src/aimem/sync_lock.py
+5d944a16a5527977b9768024b431e7ce97a007e915dd9931f21c8550a46cc763  src/aimem/tokenizer.py
+a991c5ea0438209c93e2132bf4f0bd8f1ff51f3e6f02fa5dd74325b4904ed172  src/aimem/util.py
+b685a078b957b4d4b6da8507f48a73754d7d0aa1210c99fefd4e095face4f519  sync_receipt.py
