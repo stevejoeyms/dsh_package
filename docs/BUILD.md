@@ -3,6 +3,8 @@
 本发行包由“已安装的 DSH Desktop + 插件源码 + 固定运行时”拼装而成。以下命令在 Windows x64、PowerShell 5.1+、Node 24、Python 3.12 下验证。
 
 > 补丁脚本针对 **DSH Desktop 0.2.2-rc.5**（app.asar 固定偏移与文件长度）。升级 DSH 后必须重新核对偏移，不能直接复用。
+>
+> 本文只讲“怎么做”；为什么这样做、每步的判据、发布前检查单见 [PACKAGING-METHOD.md](PACKAGING-METHOD.md)。
 
 ## 0. 目录约定
 

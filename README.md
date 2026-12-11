@@ -118,6 +118,7 @@ AIMEM_HOME=<包>\home\aimem
 ## 维护者文档
 
 - [docs/PLAYBOOK.md](docs/PLAYBOOK.md)：分发包的决策记录、踩坑清单、测试矩阵、发布流程。
+- [docs/PACKAGING-METHOD.md](docs/PACKAGING-METHOD.md)：整体打包方法论——工件链、六条不变量、8 步流水线与判据、失败模式、发布检查单。
 - [docs/PLUGIN-ISSUES.md](docs/PLUGIN-ISSUES.md)：四个插件的上游问题汇总，可直接转给各插件维护者。
   - [ds_plugin](docs/plugin-issues/ds_plugin.md)
   - [ds_analysis](docs/plugin-issues/ds_analysis.md)

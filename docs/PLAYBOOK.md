@@ -81,6 +81,8 @@ home 和 userdata **绝不能进 ZIP**；setup 在目标机创建。
 
 ## 4. 构建 SOP
 
+> 可复用的方法论、判据与检查单见 [PACKAGING-METHOD.md](PACKAGING-METHOD.md)；本节只列动作。
+
 1. 构建插件 tgz（细节见 docs/BUILD.md）：
    - meeting：运行 stage-meeting-bundle.mjs 后 npm pack。
    - data-expert：改 patch 数组、execute+output、vendor Python、engine 随包。
