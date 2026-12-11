@@ -28,14 +28,14 @@ $script = irm https://raw.githubusercontent.com/stevejoeyms/dsh_package/main/ins
 
 ### 方式 B：离线包（推荐内网/弱网）
 
-1. 打开 [Releases](https://github.com/stevejoeyms/dsh_package/releases/latest)，下载 `DSH-Portable-1.0.5-win-x64.zip` 与 `SHA256SUMS.txt`。
+1. 打开 [Releases](https://github.com/stevejoeyms/dsh_package/releases/latest)，下载 `DSH-Portable-1.0.6-win-x64.zip` 与 `SHA256SUMS.txt`。
 2. 校验：
    ```powershell
-   Get-FileHash .\DSH-Portable-1.0.5-win-x64.zip -Algorithm SHA256
+   Get-FileHash .\DSH-Portable-1.0.6-win-x64.zip -Algorithm SHA256
    ```
 3. 全部解压到一个可写目录（可以有空格/中文）。若资源管理器提示路径过长，改用：
    ```powershell
-   tar -xf .\DSH-Portable-1.0.5-win-x64.zip -C 'D:\DSH-Portable'
+   tar -xf .\DSH-Portable-1.0.6-win-x64.zip -C 'D:\DSH-Portable'
    ```
    （在线安装器内部已使用 `tar`，不受此影响。）
 4. 双击 `setup.cmd`，等它离线装完 4 个插件。
@@ -50,12 +50,12 @@ $script = irm https://raw.githubusercontent.com/stevejoeyms/dsh_package/main/ins
 | DeepSeek Harness Desktop | 0.2.2-rc.5 | 便携化补丁；自带 Python/Node/pnpm |
 | dsh-meeting-workspace | 0.2.8 | 会议助手：录音、转写、纪要、待办、悬浮胶囊 |
 | @local/data-expert | 0.1.2 | BA/DA 确定性分析：ingest / calc / gate / render |
-| @local/aimem-memory | 0.1.25 | 本地记忆：模型列表来自 DSH 模型目录（可选跟随或固定）、一键初始化/增量消化；SQLite 台账、原文证据、图谱、本地 BGE 语义召回、可选 Outlook |
+| @local/aimem-memory | 0.1.26 | 本地记忆：模型列表来自 DSH 模型目录（可选跟随或固定）、一键初始化/增量消化；模型事实 ≥0.9 在同步收尾自动生效；SQLite 台账、原文证据、图谱、本地 BGE 语义召回、可选 Outlook |
 | @local/playwrightme-connection | 0.1.6 | Edge/Chrome 扩展模式 MCP + 侧栏「浏览器连接」 |
 
 另含 9 个技能：`meeting-*` × 6、`ba-da-*` × 2、`team-browser-workflow` × 1。
 
-> aimem 0.1.26（2026-12-11）已发布：移除晋级阈值、模型抽取的事实改在同步收尾自动生效；本包 1.0.5 仍带 0.1.25，待 1.0.6 更新。
+> 1.0.6 起 aimem 为 0.1.26：移除「自动晋级阈值」，模型抽出的事实置信度 ≥0.9 在每次同步收尾自动生效；此前模型事实永远停在候选、`recall` 查不到。
 
 ## 目录与数据
 

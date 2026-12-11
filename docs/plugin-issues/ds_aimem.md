@@ -267,6 +267,6 @@ README 说“插件是 Windows 试点，本仓库提供源码，不是可直接�
   - 真模型（`deepseek-account/deepseek-flash`）抽 3 条（0.95 / 0.95 / 0.9），一次 `sync` 后全部 active，`store.search(status="active")` 命中。
   - 单测覆盖：0.9 边界晋级、0.89/0.5 留候选、rejected/retracted 不复活、非 LLM 的 0.99 候选不动、同一轮新抽出的事实也能晋级、重复 sync 晋级 0 行。
 - **测试**：Node 27 项通过（+1 条件跳过）、`test_plugin_runtime` 37 项、`src/aimem/tests` 210 项通过（3 跳过）；OpenSpec 变更 `aimem-promote-llm-facts` 通过 `validate --all --strict` 并归档。
-- **产物**：`local-aimem-memory-0.1.26.tgz`，79,823,029 字节，SHA-256 `B08551908CB6C2B5089FE521449E0C3318D51054FAC54B27B63B6C1F2BE1FB5E`。便携包 1.0.5 仍含 0.1.25，0.1.26 随 1.0.6 再打包。
+- **产物**：`local-aimem-memory-0.1.26.tgz`，79,823,029 字节，SHA-256 `B08551908CB6C2B5089FE521449E0C3318D51054FAC54B27B63B6C1F2BE1FB5E`。分发包 1.0.6 已随包（替换 1.0.5 的 0.1.25）。
 - **教训**：置信度阈值只有在「写候选 → 复核/晋级」是闭环时才有意义；只写候选、没有晋级路径，等于把事实静默丢掉。默认值为 0 的阈值也不要再做成 UI 旋钮。
 

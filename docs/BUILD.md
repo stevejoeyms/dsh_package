@@ -102,7 +102,7 @@ Copy-Item bge-small-zh-v1.5-q8_0.gguf embed/
 
    把 `licenses/PROVENANCE.md`、`LICENSE-LLAMA.CPP.txt`、`LICENSE-BGE.txt`、`LICENSE-MSVC-RUNTIME.txt`、`LLVM-OpenMP-LICENSE.txt` 一并放入；`package.json` 的 `files` 必须含 `embed` 和 `licenses`。
 
-6. 版本改为 `0.1.25`（同时改 `src/aimem/__init__.py` 的 `__version__`），`npm pack` 后用 Harness Python 冒烟：
+6. 版本改为 `0.1.26`（同时改 `src/aimem/__init__.py` 的 `__version__`），`npm pack` 后用 Harness Python 冒烟：
 
 ```powershell
 # status.bundled_bge 应为 true；sync_now 的 vector_index_ready 应为 true
