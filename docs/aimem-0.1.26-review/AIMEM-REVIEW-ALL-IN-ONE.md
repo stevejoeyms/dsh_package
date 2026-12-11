@@ -2,19 +2,19 @@
 
 > **这一份是什么**：把「评审说明书」和四份原件按顺序合成一个文件，目的是能一次性交给外部模型，不依赖仓库、不依赖任何链接。
 >
-> **怎么用**：先读 §A（说明书：任务、三状态、总账、约束、Q1–Q9、期望交付物）；要核对代码细节再往下翻 §B–§E。四份原件用四反引号围栏包住，渲染不会串行。
+> **任务**：两次更新（B = 0.1.26 已发布；C = 0.1.26 之上未入库的一层）做整体 review，指出要修/要优化的问题，然后把修好的最新版打包回对应仓库——`ds_aimem` 出 0.1.27，`dsh_package` 出 1.0.7（步骤见 §A 的 §11）。
 >
-> **体积**：说明书 15 KB；四份原件合计 373 KB / 7050 行；整份约 388 KB。上下文紧张时只读 §A + §E——§E 恰好覆盖「B 之上新增的那一层」，是本次评审重点。
+> **怎么读**：先读 §A（说明书：任务、三状态、总账、约束、Q1–Q9、期望交付物、落地命令）；要核对代码细节再往下翻 §B–§E。四份原件用四反引号围栏包住，渲染不会串行。
+>
+> **体积**：整份约 392 KB / 7264 行。上下文紧张时只读 §A + §E——§E 恰好覆盖「B 之上新增的那一层」，是本次评审重点。
 >
 > **原件位置**：仓库 `dsh_package` 的 `docs/aimem-0.1.26-review/`；本文件是同目录的 `AIMEM-REVIEW-ALL-IN-ONE.md`。内容逐字节粘贴，未做改写。
->
-> **组装时间**：2026-12-11。
 
 ## 目录
 
 | 段 | 内容 | 行数 | 字节 | SHA-256 前 16 位 |
 | --- | --- | --- | --- | --- |
-| §A | 评审说明书（REVIEW-BRIEF.md） | 171 | 15391 | 657f4e892bd88e3b |
+| §A | 评审说明书（REVIEW-BRIEF.md） | 214 | 19864 | cd237a3e58aafcba |
 | §B | 原件一：方案与复刻指南（01方案.txt） | 407 | 38137 | e88cbb7872b36ed9 |
 | §C | 原件二：宿主/面板层 diff（02host.txt） | 2014 | 115496 | ae8e38c45989dccc |
 | §D | 原件三：Python 核心层 diff（03pythoncore.txt） | 2713 | 131504 | 0f02dc6bfab585b2 |
@@ -47,6 +47,8 @@
 - 第二批（C）是运行一段时间后暴露的问题修复与能力补强：单阈值无分辨力导致 49 条候选永久滞留；邮件水位从未真正启用、两年历史在旧结构下要扫 709 轮；长驻 MCP 进程不热加载导致「代码改对了但行为没变」；以及一条 MCP 令牌被明文写进库。这批改动**没有进版本管理**，只留下 4 个自包含的复盘文档（合起来就是一份可复刻的补丁包）。
 
 **你现在要判断的事**：C 这一层值不值得并入、以什么方式并入、并入后分发包与文档要怎么动；同时复核 B 有没有被 C 无意改坏，以及两批改动之间有没有语义冲突（最典型：B 删掉了阈值，C 又引入了质量分三态，两者边界是否清楚）。
+
+**评完之后要做什么**：把结论落成代码，而不是只交一份意见——在 `ds_aimem` 修出 0.1.27 并打插件包，在 `dsh_package` 出 1.0.7 并重新打包发布。两条链都要提交、打标签、验证（步骤与检查点见 §11）。
 
 ---
 
@@ -179,11 +181,52 @@ git archive --format=tar -o base.tar a378733    # 再逐文件 SHA-256 与 01 �
 5. **文档勘误清单**：已知 3 处 + 你新发现的。
 6. **需要人拍板的问题**：无法从证据推出的，单独列出来问。
 
-**边界**：这是只读评审。不要改生产 profile、不要动 ~/.aimem 里的真实库、不要重启正在跑的 DSH；需要动手就开分支、升版本号、在干净 profile 里验证。
+**最终产物**（评审通过后必须交出来，缺一不可）：`ds_aimem` 上 0.1.27 的提交与 `aimem-memory-0.1.27-win-x64.tgz`；`dsh_package` 上 1.0.7 的提交、`v1.0.7` 标签、`DSH-Portable-1.0.7-win-x64.zip` + `SHA256SUMS.txt`；以及 4 份分发包文档的更新。
+
+**边界**：评审阶段只读。不要改生产 profile、不要动 `~/.aimem` 里的真实库、不要重启正在跑的 DSH。要动手时开分支、升版本号、在干净 profile 里验证；真机升级前先备份 `~/.aimem/memory.db`（schema 4→5 没有自动回滚）。
 
 ---
 
-## 11. 附件清单（与本文件同目录）
+## 11. 落地路径：把最新版打包回库
+
+评完不是终点。整条链是：复刻/修复 → 插件包 0.1.27 → 分发包 1.0.7 → 发布。每一步都给了命令和「过了才算完」的检查点。
+
+### 11.1 ds_aimem：出 0.1.27
+
+1. 开分支：`git switch -c aimem/0.1.27`，不要在 main 上直接复刻。
+2. 复刻：按 §9 用 `04session.txt` 把 C 叠到当前树（B + 04 = C）；`02`/`03` 只在回看上游基线时参考，不要再叠一遍。
+3. 按评审结论修：findings 里的 P0/P1 先修，P2 记进 TODO。
+4. 版本号两处必须一致：`src/aimem/__init__.py` 的 `__version__` 与 `dsh-plugin/package.json` 的 `version`；`build_release.py` 会 `assert` 两者相等，不一致直接失败。
+5. 打插件包：`python dsh-plugin/build_release.py --out-dir dist` → `dist/aimem-memory-0.1.27-win-x64.tgz`。
+   - allowlist 在脚本里，host 文件是显式列表；C 新增的都是 Python 模块，`src/aimem` 下的 `.py` 自动收录、`tests/` 与非 `.py` 自动跳过，**不用改 allowlist**。
+   - 不要把 `document-panel-host.js` 之类旧文件带回来：脚本不拦，但面板会重复注册。
+6. 测试（发版门槛）：
+   - Node：`node --test dsh-plugin/*.test.cjs`（B 时 27 通过 + 1 跳过；C 重写了面板，这组必须继续全绿）
+   - Python：`python -m pytest dsh-plugin/test_plugin_runtime.py`（B 时 37 项）、`python -m pytest src/aimem`（B 时 210 通过 / 3 跳过）
+   - C 的 74 个用例在工作区 `aimem-memory-dev/tests/`（未入库、本机已不存在）；要复跑得先把这套测试找回来，否则 §6-R5 的「包内无自证」会延续到 0.1.27。
+7. 冒烟：`& <harness python> -I -S -B plugin_runtime.py status`，看 `bundled_bge`、`schema_version`、`stale_runtime`。
+8. 提交并推：功能提交与版本提交分开，`git push origin aimem/0.1.27`；合回 main 后按仓库习惯打标签。
+
+### 11.2 dsh_package：出 1.0.7
+
+1. 新 tgz 放进 payload：`<payload>/plugins/local-aimem-memory-0.1.27.tgz`，旧的 0.1.26 删掉，别两份共存。
+2. 改 `scripts/build-package.ps1`：默认 `$Version = '1.0.7'`，required 列表里的 tgz 名换成 0.1.27。
+3. 改 payload 的 `VERSION.json`（`version: 1.0.7`、`aimem: 0.1.27`）与 `setup.ps1` 里引用的 tgz 名。
+4. 构建 zip：`pwsh -File scripts/build-package.ps1 -PayloadDir "<payload>" -Version 1.0.7`。
+5. 校验（最容易漏）：zip 内 `plugins/` 只有 0.1.27；`setup.ps1` 引用 0.1.27；`VERSION.json` 是 1.0.7；文件数、字节数、`Get-FileHash` 写进 `SHA256SUMS.txt`。
+6. 文档：新增 `docs/RELEASE-1.0.7.md`；更新 `README.md`（下载名与版本表）、`docs/TEST-REPORT.md`、`docs/PLUGIN-ISSUES.md`、`docs/PLAYBOOK.md`、`docs/BUILD.md`（第 3 节的版本号与 allowlist 段）、`docs/plugin-issues/ds_aimem.md`。
+7. 隔离安装冒烟：解压新 zip → `setup.cmd -NoPause -NoShortcut` → 4 个插件装好、aimem 0.1.27、`status` 里 `stale_runtime=false`；装完删掉 payload 里生成的 `home/`、`setup.log`。
+8. 发布：`git tag v1.0.7` 并推标签；GitHub Release 上传 zip 与 `SHA256SUMS.txt`；确认 `/releases/latest` 指向 v1.0.7。
+
+### 11.3 顺序、回滚与版本号纪律
+
+- **顺序不能颠倒**：插件 tgz 先出，分发包后打。payload 是「已解压的树」，换了 tgz 必须重新打包，不能只替换 payload 里一个文件。
+- **回滚**：`ds_aimem` 回退合并提交；`dsh_package` 回退到上一个 tag 重建 zip；用户侧回滚插件用 `dsh plugin add` 旧 tgz，但**库 schema 5 不会自己退回 4**（见 §6-R3），这一点必须提前告知用户。
+- **版本号纪律**：0.1.26 / 1.0.6 已发出，不要复用；任何「同号改码」都会让面板缓存、MCP 子进程与文档全部对不上。
+
+---
+
+## 12. 附件清单（与本文件同目录）
 
 | 文件 | 内容 | 什么时候看 |
 | --- | --- | --- |
