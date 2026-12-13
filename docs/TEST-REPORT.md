@@ -152,4 +152,6 @@
 - 就地升级 rc.9 → rc.10：`setup.ps1` 退出 0，五插件 0.1.31 / 0.3.1 / 0.1.11 / 0.1.3 / 0.1.12，四个 `client.js` 全部 200，`policy.js` 读 `peer.principal`，会话与配置保留。
 - 界面：插件页五项中文说明与包内 `locale/zh.json` 一致；`@` 菜单「插件」分组五项齐全；「测试连接」`POST /api/playwrightme/check → 200` 且面板显示「连接通过」；会议端点 200；`data_expert_exec list-ops` 8 个算子；AIMem `active=16`、`bundled_bge=true`、无 stale runtime。
 - 缺陷 E-1：`run-gates.ps1 -Only L2,L3` 在 Windows 失败——`mcp-smoke.py` 用 `-I -S` 重执行自己，且随包 Python 3.12.14 没有 pywin32。旁装 pywin32 后 L2 `MCP-SMOKE OK`、L3 `MCP-SYNC OK` 都通过，说明包本身合规，待修的是门。
-- 未覆盖：`setup.ps1` 的 pnpm 链接漂移规则（本机 profile 是普通目录，非 `.pnpm` 链接）、同版本幂等重跑、数据专家 G1–G5、会议 ASR/纪要、隐私探针、真实业务登录态。
+- 深度 e2e（同日补跑，逐项见 [rc.10 报告 §11](E2E-REPORT-2026-12-13-rc10.md)）：本地记忆 LLM 消化 8 条草稿、0 错误（active 19 / candidate 25，图谱 53/68）；浏览器助手 `browser_navigate` 检索命中 15 处（`browser_type`/`browser_evaluate` 按设计拒绝，本会话审批禁用）；数据专家用公开 2,823 行数据跑到 G5 PASS（3 目标 / 16 断言 / 3 覆盖，全 `supported`）并导出 html/md/xlsx/docx/pptx/drawio，Excel 被占用时其余四种照常输出、xlsx 单独 `FAILED_IO`；会议助手导入 180 秒录音，19 段转写 35 秒、纪要再 45 秒，标题与决策/待办/未决齐全。
+- 新发现：F-2 纪要关键项 3/3 落「待核」（2 条 `ERR_MISSING_EVIDENCE`，因引文与转写差一个「的」字）；F-3 中英混说专名错 8 处（pywin32、macOS 等）；F-4 记忆召回在抽象查询上漂移；F-1 任务型指令被记为「决策」，停在 candidate。
+- 未覆盖：`setup.ps1` 的 pnpm 链接漂移规则（本机 profile 是普通目录）、同版本幂等重跑、真实业务登录态、独立 Windows 中文路径、断网安装、Outlook 回填、会议真实设备录音。
