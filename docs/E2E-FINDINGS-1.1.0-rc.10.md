@@ -7,6 +7,7 @@
 
 | 场景 | 结论 | 一句话依据 |
 | --- | --- | --- |
+| 测试门 L2/L3（Windows） | 本分支修复 | 门内改挂包内 pywin32，修前双 FAIL、修后双 PASS，缺依赖的包仍 FAIL |
 | 本地记忆 LLM 消化 | 通过 | 一次增量同步出 8 条草稿、0 错误；每条都带用户原话；2 条 0.9 置信度自动升 active |
 | 本地记忆召回 | 部分通过 | 4 条探针 2 中 2 漂；候选记忆不参与召回 |
 | 浏览器助手检索 | 部分通过 | 导航式检索命中 15 处；真输入/真点击被策略拒绝（审批禁用），没测到 |
@@ -17,13 +18,16 @@
 
 ## 2. 问题清单
 
-### E-1（P1，测试门，未修）`run-gates.ps1 -Only L2,L3` 在 Windows 报 `pywintypes`
+### E-1（P1，测试门，本分支已修）`run-gates.ps1 -Only L2,L3` 在 Windows 报 `pywintypes`
 
-- 现象：`ModuleNotFoundError: No module named 'pywintypes'`，L2/L3 直接失败，看着像产品不可用。
-- 根因：`mcp-smoke.py` 用 `-I -S` 重执行自己（隔离模式屏蔽 site-packages），而随包 Python 3.12.14 不带 pywin32；L2/L3 需要它。
-- 反证：旁装 pywin32 后 `MCP-SMOKE OK tools=14 required=7`、`MCP-SYNC OK` 全过 → 包本身合规，失败在门脚本。
-- 影响：Windows 上跑门的人会误判成产品缺陷；macOS 不受影响。
-- 修法（三选一，建议 A）：A. 去掉 `-I -S`，并在门里显式准备依赖；B. 把 pywin32 打进载荷（约 +7 MB，且绑定平台）；C. 标注为 macOS-only，Windows 跳过并说明。
+- 现象：`ModuleNotFoundError: No module named 'pywintypes'`，L2/L3 直接 FAIL，看着像包坏了。
+- 真正出事的不是插件，是随包的 MCP 客户端：`vendor/mcp/os/win32/utilities.py:22` 直接 `import pywintypes`。
+- 根因：门用 `-I -S` 跑（隔离模式不读 site、不跑 `.pth`），而 pywin32 的模块在 `vendor/win32/lib`、DLL 在 `vendor/pywin32_system32`，靠 `.pth` 才会进 `sys.path`；隔离模式下没挂上，于是「文件在、路径不在」。
+- 旁证：包里其实自带完整 pywin32（`vendor/win32*`、`vendor/pywin32-312.dist-info`、`pywintypes312.dll`），缺的只是把路径接上。
+- 影响：Windows 上跑门的人会误判成产品缺陷（本次就是先旁装 pywin32 才排除的）；产品运行路径不受影响。
+- **修复（本分支）**：`scripts/e2e/mcp-smoke.py` 新增 `vendor_paths()`，在 `import mcp` 之前把 `vendor/win32`、`vendor/win32/lib`、`vendor/pywin32_system32` 挂进 `sys.path` 并 `os.add_dll_directory`；Windows 上缺这些目录时直接输出 `MCP-SMOKE FAIL: vendored pywin32 missing…` 再退出。**+27 行，不改载荷、不降隔离度。**
+- 验证：修前 `pass=0 fail=2`；修后 `PASS L2-mcp-contract`、`PASS L3-packaged-e2e`（`pass=2 fail=0`）；把包内 `win32*` 删掉再造一次，仍以 `MCP-SMOKE FAIL: vendored pywin32 missing` 退出 1；`scripts/e2e/test-gates.ps1` 8 项离线回归全 PASS。
+- 备选修法（未采用）：B. 把 pywin32 打进载荷（包里已经有了，不必再加）；C. 标注 macOS-only（会让 Windows 上的门永远不可信）。
 
 ### F-2（P2，会议纪要）关键项全部落「待核」
 

@@ -6,6 +6,7 @@ Prints MCP-SMOKE OK / MCP-SMOKE FAIL so a gate can key on a stable substring.
 import argparse
 import asyncio
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -15,6 +16,31 @@ from contextlib import closing
 from pathlib import Path
 
 REQUIRED = "status,recall,remember,sync_now,memory_graph,memory_options,setup_memory"
+
+
+def vendor_paths(pkg: Path) -> None:
+    """Expose the package's own vendored pywin32 to this isolated process.
+
+    The worker runs with -I -S, so neither site-packages nor .pth files are read.
+    On Windows the vendored mcp client imports pywintypes, which lives inside the
+    package at vendor/win32/lib and needs vendor/pywin32_system32 on the DLL path.
+    Adding them here keeps the gate hermetic: it proves the package carries its own
+    dependencies instead of borrowing them from the interpreter that runs the gate.
+    """
+    if sys.platform != "win32":
+        return
+    vendor = pkg / "vendor"
+    if not (vendor / "win32").is_dir():
+        raise SystemExit("MCP-SMOKE FAIL: vendored pywin32 missing under " + str(vendor)
+                         + " (the bundled MCP client imports pywintypes on Windows)")
+    for sub in ("win32", "win32/lib", "pywin32_system32"):
+        path = vendor / sub
+        if path.is_dir():
+            sys.path.insert(0, str(path))
+    dll_dir = vendor / "pywin32_system32"
+    add_dll = getattr(os, "add_dll_directory", None)
+    if add_dll and dll_dir.is_dir():
+        add_dll(str(dll_dir))
 
 
 def package_dir(path: Path) -> Path:
@@ -92,6 +118,7 @@ async def sync_checks(client, scratch):
 
 async def main(pkg: Path, required: list[str], scratch: Path, sync: bool) -> int:
     sys.path.insert(0, str(pkg / "vendor"))
+    vendor_paths(pkg)
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
