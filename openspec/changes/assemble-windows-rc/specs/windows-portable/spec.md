@@ -40,3 +40,9 @@
 #### Scenario: AC-06 更新候选包
 - **WHEN** 从五个 main 固定提交重新构建
 - **THEN** 逐包检查安装说明、客户端和实际版本，缺失说明时中止，旧版本可升级，实机报告和本轮验证分开记录
+
+### Requirement: 隔离的 Windows MCP 验收
+验收进程 SHALL 仅使用归档自带的 Windows 扩展。
+#### Scenario: AC-07 无系统级 pywin32
+- **WHEN** 在 Windows x64 通过随包 Python 3.12 运行 L2/L3
+- **THEN** 隔离进程从归档解析 win32、pywintypes 及 DLL，缺失时明确失败，保留 -I -S 和现有同步断言

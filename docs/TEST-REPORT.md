@@ -155,3 +155,17 @@
 - 深度 e2e（同日补跑，逐项见 [rc.10 报告 §11](E2E-REPORT-2026-12-13-rc10.md)）：本地记忆 LLM 消化 8 条草稿、0 错误（active 19 / candidate 25，图谱 53/68）；浏览器助手 `browser_navigate` 检索命中 15 处（`browser_type`/`browser_evaluate` 按设计拒绝，本会话审批禁用）；数据专家用公开 2,823 行数据跑到 G5 PASS（3 目标 / 16 断言 / 3 覆盖，全 `supported`）并导出 html/md/xlsx/docx/pptx/drawio，Excel 被占用时其余四种照常输出、xlsx 单独 `FAILED_IO`；会议助手导入 180 秒录音，19 段转写 35 秒、纪要再 45 秒，标题与决策/待办/未决齐全。
 - 新发现：F-2 纪要关键项 3/3 落「待核」（2 条 `ERR_MISSING_EVIDENCE`，因引文与转写差一个「的」字）；F-3 中英混说专名错 8 处（pywin32、macOS 等）；F-4 记忆召回在抽象查询上漂移；F-1 任务型指令被记为「决策」，停在 candidate。
 - 未覆盖：`setup.ps1` 的 pnpm 链接漂移规则（本机 profile 是普通目录）、同版本幂等重跑、真实业务登录态、独立 Windows 中文路径、断网安装、Outlook 回填、会议真实设备录音。
+
+## rc.11 本机复核
+
+本轮只更新会议助手至 0.3.2，其余四个 tgz 沿用相同摘要。rc.10 的 Windows 数据只作基线。
+
+| 反馈 | 修复和验证 |
+| --- | --- |
+| 音频误判 | 整段峰值和持续静音计时已合入。补上告警恢复当帧的计时重置。原生代码编译和探针回放通过，Windows 设备复验见 [E2E](E2E.md) |
+| F-2 纪要 | 在 Mac 导入 70 秒三人合成会议，随包模型转写 7 段，通过测试适配器调用真实 Codex 模型，提取 1 项范围决定、2 项具名且有期限的行动、2 项未决问题。两种复制格式均无待核原因。保留严谨引文核对，缺字仍可能待核。[样例及边界](https://github.com/stevejoeyms/ds_plugin/blob/9e031e9cbd0e4e54b400195069ce8a2536a67e80/openspec/changes/refine-shareable-minutes/verification.md) |
+| F-3 专名 | 补充术语表指引。未更换 ASR 模型，同音字和中英文混说仍要核对 |
+| E-1 隔离验收 | 确认 AIMem 归档有 pywin32。客户端补上模块、DLL 目录。真实 tgz 路径检测及删除 DLL 的反例通过，尚需在 Windows 用原命令验证实际加载、L2/L3 |
+| F-1 与 F-4 | 指令误记和抽象召回偏移保留待评估。样本不足以证明调整全局召回阈值有益，本版未改记忆策略 |
+
+在 Mac 隔离配置上用真实 DSH CLI 运行 rc.10 安装、升级、重装、外部链接修复四步，配置和历史标记均保留。Windows 桌面、真实双轨和实际 DeepSeek 路由未在本轮验证。

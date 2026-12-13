@@ -1,5 +1,5 @@
 {
-  "packageVersion": "1.1.0-rc.10",
+  "packageVersion": "1.1.0-rc.11",
   "dshVersion": "0.3.0-rc.1",
   "desktopSha512": "uHDwdrAlSFAOWN6ZL7r7wxlxheD09/08gfqX7Z2buo376X1mw9QrJvO29unMXWhmPHyQMAQ8CWmSRbxbox4E2g==",
   "baseSha256": "714ede6c39303fd8774b51dd82202ea0d218f053aa42b14d6b3167717e4a8da1",
@@ -7,7 +7,7 @@
     "ds_aimem": "e6c535b635264e6504f616868008474db5729b12",
     "ds_analysis": "f43e060d984ec2bf715e2df96b4e2983fefb12c4",
     "ds_playwright": "8bc27cde97ae37957564831df86f597c2895dc4e",
-    "ds_plugin": "ce49a5afd98c0be714c7b935a26a0ab5107370ab",
+    "ds_plugin": "9e031e9cbd0e4e54b400195069ce8a2536a67e80",
     "ds_privacy": "be71958f34a21298a1d8f6ed9eaeb0a93c7d5cb4"
   }
 }

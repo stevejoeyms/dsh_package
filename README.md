@@ -2,9 +2,13 @@
 
 让团队从一次会议继续做分析、查业务系统、回溯决策，并在向外分享资料前处理个人信息。**使用原版 DSH 的同事可沿用原有对话。** 一个 ZIP 带齐 DeepSeek Harness Desktop、五个插件、九个技能和两套本地模型。
 
-**当前候选版 1.1.0-rc.10**，内置 DSH 0.3.0-rc.1。使用配套 ZIP 和 SHA256SUMS.txt。原版 DSH 用户请先备份会话和设置。默认在线安装器仍指向[已发布版本](https://github.com/stevejoeyms/dsh_package/releases/latest)。
+**当前候选版 1.1.0-rc.11**，内置 DSH 0.3.0-rc.1。使用配套 ZIP 和 SHA256SUMS.txt。原版 DSH 用户请先备份会话和设置。默认在线安装器仍指向[已发布版本](https://github.com/stevejoeyms/dsh_package/releases/latest)。
 
-本次更新了五个插件的安装说明，修复浏览器授权中断后无法继续操作的问题。分析报告会说明复核缺了哪些内容，某个文件被占用时仍可继续生成其他格式。**本版已过 Windows 就地升级实测。** [实测记录](https://github.com/stevejoeyms/dsh_package/blob/main/docs/E2E-REPORT-2026-12-13-rc10.md) · [上轮 rc.9 记录](https://github.com/stevejoeyms/dsh_package/blob/main/docs/REVIEW-1.1.0-rc.9.md)
+[下载 Windows x64](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.11/DSH-Portable-1.1.0-rc.11-win-x64.zip) · [校验文件](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.11/SHA256SUMS.txt)
+
+会议助手按整段测试结果判断是否有声，短暂停顿不会触发静音提示。复制纪要时只保留会议要点、决策、行动项和未决问题。原文和待核项留在应用内。技术会议建议先在设置里填术语表。
+
+rc.11 待 Windows 实机复验。[本轮模拟会议](https://github.com/stevejoeyms/ds_plugin/blob/9e031e9cbd0e4e54b400195069ce8a2536a67e80/openspec/changes/refine-shareable-minutes/verification.md) · [rc.10 Windows 实测](https://github.com/stevejoeyms/dsh_package/blob/main/docs/E2E-REPORT-2026-12-13-rc10.md)
 
 ## 第一次使用
 
@@ -13,15 +17,15 @@
 3. 双击 `start-dsh.cmd`。需要模型时，按桌面端提示登录或配置服务。首次测试见 [Windows E2E](docs/E2E.md)。
 
 ```powershell
-Get-FileHash .\DSH-Portable-1.1.0-rc.10-win-x64.zip -Algorithm SHA256
-tar.exe -xf .\DSH-Portable-1.1.0-rc.10-win-x64.zip
+Get-FileHash .\DSH-Portable-1.1.0-rc.11-win-x64.zip -Algorithm SHA256
+tar.exe -xf .\DSH-Portable-1.1.0-rc.11-win-x64.zip
 ```
 
 ## 五个工作场景
 
 | 插件 | 版本 | 使用场景 |
 | --- | --- | --- |
-| [会议助手](https://github.com/stevejoeyms/ds_plugin) | 0.3.1 | 采集麦克风与系统声音，本机转写访谈，经授权整理纪要和待办 |
+| [会议助手](https://github.com/stevejoeyms/ds_plugin) | 0.3.2 | 采集麦克风与系统声音，本机转写访谈，经授权整理纪要和待办 |
 | [AIMem](https://github.com/stevejoeyms/ds_aimem) | 0.1.31 | 记住偏好，从过去的对话找回决策、原因和原文出处 |
 | [Analysis](https://github.com/stevejoeyms/ds_analysis) | 0.1.11 | 核对报表、分析异常，交付前复核原题、计算证据和结论 |
 | [Playwright](https://github.com/stevejoeyms/ds_playwright) | 0.1.12 | 连接已登录的 Edge 或 Chrome，查询网页数据库、核验业务流程、测试表单 |

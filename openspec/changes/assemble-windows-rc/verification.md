@@ -61,3 +61,11 @@ python3.13 scripts/e2e/mac-upgrade.py .tmp/previous-rc2/DSH-Portable --pwsh .tmp
 - scripts/build-package.ps1 与 ZIP CRC 校验通过，8278 文件，716485336 字节，SHA256 05C80C5721838ECE9A1928971938D1C83DAB5625080839715D1228CBB6FADDDA。单根，无第二版 ZIP、大小写冲突或用户目录。外部清单篡改来源后 verify-package.ps1 -ReleaseManifest 返回 1。见 .tmp/zip10b.log、.tmp/bad10.log。
 - pwsh -NoProfile -File scripts/e2e/run-gates.ps1 -Only F0,L1,L4,L5 -Python /private/tmp/aimem-env/bin/python -Node /opt/homebrew/bin/node -AimemRepo .tmp/ds_aimem -Strict -Receipt .tmp/gates10.json 返回 6 PASS、1 MANUAL。隔离环境核心套件跳过一个可选依赖用例，已在完整环境通过。scripts/e2e/test-gates.ps1 八个反例通过。
 - L2/L3 和 L5、上轮实机遗留见 docs/TEST-REPORT.md，不将 rc.9 实测沿用为本轮通过。
+
+## rc.11
+
+- AC-06 会议助手 9e031e9 的测试 tgz 与装入候选包的 tgz SHA256 均为 94f20745c83701ce8116797373a7dcc6945b8f6f6f5c29cebd14ff5d534e2a51。解包运行 node --test package/native/*.test.js 57 通过、1 项 Windows 设备跳过。三次真实模型响应在打包代码上回放，两种复制格式均正确。实测方式和限制见 docs/TEST-REPORT.md。
+- AC-07 python3.13 -I -S -B scripts/e2e/test-mcp-vendor.py 对本版 AIMem tgz 通过。Mac 用替身检查 DLL 注册参数，验证真实归档路径解析和缺 DLL 拒绝，不代表已在 Windows 加载。
+- AC-04 python3.13 scripts/e2e/mac-upgrade.py .tmp/previous-rc10/DSH-Portable --pwsh .tmp/pwsh/pwsh 四轮通过，含中文空格路径、原配置保留、同版本重装与外部链接修复。
+- AC-03 / AC-05 ZIP 共 8278 文件、716492775 字节，SHA256 859B23D762B327622C230E30E25473F0DEEF8FBE654073A2DB20273D5A9D0004。完整 CRC、目录唯一性、五包摘要、外部版本清单和 L4 通过。test-gates.ps1 八个反例通过。
+- run-gates.ps1 -Only F0,L1,L4,L5 -Strict 首轮本地模拟端口被沙箱拒绝，允许回环后同命令重跑 6 PASS、0 FAIL、1 MANUAL。Node 31 通过 1 跳过、核心 231 项含 1 跳过、插件 54 通过。Windows GUI、双轨录音、原生 L2/L3 尚未实测，本轮不归档。

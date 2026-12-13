@@ -6,6 +6,7 @@ Prints MCP-SMOKE OK / MCP-SMOKE FAIL so a gate can key on a stable substring.
 import argparse
 import asyncio
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -90,8 +91,20 @@ async def sync_checks(client, scratch):
     print("MCP-SYNC OK v4 busy outlook-disabled BGE512 citations append replay SQLite")
 
 
+def configure_vendor(pkg: Path):
+    # Match plugin_runtime.py under -I -S (no site or pywin32.pth).
+    vendor = pkg / "vendor"
+    dlls = vendor / "pywin32_system32"
+    for name in ("win32/lib/pywintypes.py", "win32/_win32sysloader.pyd",
+                 "pywin32_system32/pywintypes312.dll"):
+        if not (vendor / name).is_file():
+            raise RuntimeError("MCP-SMOKE FAIL: missing packaged " + name)
+    sys.path[:0] = [str(vendor / part) for part in ("", "win32", "win32/lib", "Pythonwin")]
+    return os.add_dll_directory(str(dlls))
+
+
 async def main(pkg: Path, required: list[str], scratch: Path, sync: bool) -> int:
-    sys.path.insert(0, str(pkg / "vendor"))
+    _dll_handle = configure_vendor(pkg)  # keep DLL search active for the session
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 

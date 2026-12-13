@@ -1,6 +1,6 @@
 # Windows E2E 测试手册
 
-适用 1.1.0-rc.10、DSH Desktop 0.3.0-rc.1、五个插件。准备交付看 [构建说明](BUILD.md)，实机逐项操作看 [验收清单](E2E.md)。本页末尾单独保留 1.0.x 的实测记录。
+适用 1.1.0-rc.11、DSH Desktop 0.3.0-rc.1、五个插件。准备交付看 [构建说明](BUILD.md)，实机逐项操作看 [验收清单](E2E.md)。本页末尾单独保留 1.0.x 的实测记录。
 
 ## 在 Windows 测试机上运行
 
@@ -8,7 +8,7 @@
 
 ```powershell
 $run = '.\scripts\e2e\run-gates.ps1'
-$zip = '.\payload\DSH-Portable-1.1.0-rc.10-win-x64.zip'
+$zip = '.\payload\DSH-Portable-1.1.0-rc.11-win-x64.zip'
 & $run -Only L4 -Strict -Zip $zip -Receipt .\payload\zip-check.json
 if ($LASTEXITCODE -ne 0) { throw 'ZIP verification failed' }
 ```
@@ -24,6 +24,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Automated checks failed' }
 ```
 
 目录在别处时可传 `-Payload 'C:\lab\DSH-Portable'`、`-Zip`、`-PackageTgz`。相对路径均从调用目录解析。传 `-Python`、`-Node` 时使用可执行文件路径。PowerShell 若受组织策略限制，请走获准的脚本执行流程。
+
+L2/L3 请用未旁装 pywin32 的随包 Python，保持 -I -S 隔离。rc.11 的测试客户端从 AIMem 归档加载 win32 扩展，不能用开发机的 site-packages 代替。
 
 ## 每层证明什么
 
