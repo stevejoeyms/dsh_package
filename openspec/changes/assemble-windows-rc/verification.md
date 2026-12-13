@@ -69,3 +69,6 @@ python3.13 scripts/e2e/mac-upgrade.py .tmp/previous-rc2/DSH-Portable --pwsh .tmp
 - AC-04 python3.13 scripts/e2e/mac-upgrade.py .tmp/previous-rc10/DSH-Portable --pwsh .tmp/pwsh/pwsh 四轮通过，含中文空格路径、原配置保留、同版本重装与外部链接修复。
 - AC-03 / AC-05 ZIP 共 8278 文件、716492775 字节，SHA256 859B23D762B327622C230E30E25473F0DEEF8FBE654073A2DB20273D5A9D0004。完整 CRC、目录唯一性、五包摘要、外部版本清单和 L4 通过。test-gates.ps1 八个反例通过。
 - run-gates.ps1 -Only F0,L1,L4,L5 -Strict 首轮本地模拟端口被沙箱拒绝，允许回环后同命令重跑 6 PASS、0 FAIL、1 MANUAL。Node 31 通过 1 跳过、核心 231 项含 1 跳过、插件 54 通过。Windows GUI、双轨录音、原生 L2/L3 尚未实测，本轮不归档。
+
+## rc.12
+AC-03/04/06：会议助手 24ab4f9，tgz 与模型端到端测试输入逐字节相同（facd06e2257fd35a619d1c475657ba4304011469f8430bf941a00ebd5036eede）。两版结果见 docs/TEST-REPORT.md。另四个归档与 rc.11 相同。mac-upgrade.py 从 rc.11 开始四步通过，test-mcp-vendor.py 正反例通过。L4 严格校验和完整 ZIP CRC 通过，8278 文件，716492198 字节，SHA256 FC409512C8E6246B3D39CE8BBA07F4378A79C3D2A70155A4EE64BB8F4D2403A3。Windows 验收仍见 2.3。

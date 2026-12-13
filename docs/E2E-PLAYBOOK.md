@@ -1,6 +1,6 @@
 # Windows E2E 测试手册
 
-适用 1.1.0-rc.11、DSH Desktop 0.3.0-rc.1、五个插件。准备交付看 [构建说明](BUILD.md)，实机逐项操作看 [验收清单](E2E.md)。本页末尾单独保留 1.0.x 的实测记录。
+适用 1.1.0-rc.12、DSH Desktop 0.3.0-rc.1、五个插件。准备交付看 [构建说明](BUILD.md)，实机逐项操作看 [验收清单](E2E.md)。本页末尾单独保留 1.0.x 的实测记录。
 
 ## 在 Windows 测试机上运行
 
@@ -8,7 +8,7 @@
 
 ```powershell
 $run = '.\scripts\e2e\run-gates.ps1'
-$zip = '.\payload\DSH-Portable-1.1.0-rc.11-win-x64.zip'
+$zip = '.\payload\DSH-Portable-1.1.0-rc.12-win-x64.zip'
 & $run -Only L4 -Strict -Zip $zip -Receipt .\payload\zip-check.json
 if ($LASTEXITCODE -ne 0) { throw 'ZIP verification failed' }
 ```

@@ -5,9 +5,10 @@
 1. 将 ZIP 和 SHA256SUMS.txt 放在同一目录，先核对 Get-FileHash。用 tar.exe -xf 解压。进入 DSH-Portable，运行下方命令。错误摘要应导致非零退出。
 2. 断网执行 `setup.cmd -NoPause -NoShortcut`，确认退出码为 0、%USERPROFILE%/.dsh/profiles/desktop/package.json 登记五个插件。再次执行，检查无重复项、原配置和模型保留。缺失或损坏 tgz 应停止安装。
 3. 运行 `start-dsh.cmd`，核对版本 0.3.0-rc.1、插件页五个名称和用途、九个技能。再用已安装原版的测试账号，先建一条带唯一标记的对话并退出托盘，安装候选包后启动，打开这条对话并继续一轮。检查历史、账号、原有插件和自定义设置，确认没有新建包内 home。原版仍在运行时 setup 应停止。
-4. 会议助手检查悬浮窗、双轨录音、暂停恢复和离线转写。首次启动检查模型已就绪。允许发送合成转写后测试纪要与证据。覆盖热插拔、异常恢复，详见 [上游实机清单](https://github.com/stevejoeyms/ds_plugin/blob/9e031e9cbd0e4e54b400195069ce8a2536a67e80/docs/review/2026-12-13-windows-verification.md)。
-   - 确认实际安装 0.3.2。系统提示音结束后仍应显示测试通过。录制超过 25 秒后，指定无声端点连续安静 10 秒显示提示，恢复播放后清除，短暂停顿和暂停录音不应触发。
+4. 会议助手检查悬浮窗、双轨录音、暂停恢复和离线转写。首次启动检查模型已就绪。允许发送合成转写后测试纪要与证据。覆盖热插拔、异常恢复，详见 [上游实机清单](https://github.com/stevejoeyms/ds_plugin/blob/24ab4f9f7555afb33bd2ca9bffa5c44b7b6029f1/docs/review/2026-12-13-windows-verification.md)。
+   - 确认实际安装 0.3.3。系统提示音结束后仍应显示测试通过。录制超过 25 秒后，指定无声端点连续安静 10 秒显示提示，恢复播放后清除，短暂停顿和暂停录音不应触发。
    - 用虚构门店会议验证「上海两店试点，全国暂缓，日期未定」。自我认领和明确相对截止时间应保留。复制纯文本及富文本都应排除待核候选、错误码、录音时间和逐字稿，原文仍可回看。
+   - 默认自动识别场景。切换「项目同步」和自定义「门店影响」提示，检查内容重点与实际模板名称。切回自动，无需重转写。未授权时不得调用模型。
 5. AIMem 在隔离用户下初始化，检查本地 BGE 512 维语义召回和原文定位。受控模型接收端检查跟随、固定两种模式下事实总结和关系抽取请求，确认八类合成隐私原值均未送达且金额保留。
    - 点击「设置记忆」并取消，确认未自动发送、改授权或建日程。默认 DSH，可选其他已安装助手。面板选模型并保存，确认外发范围不变。另开对话明确指定授权来源，使用不同测试账户分别覆盖历史与新增总结四种组合。先建索引再设置，同一对话追加 NEW，核对只发获准批次。撤权、重启、断桥后不补发旧内容。
    - 「立即同步」默认跳过邮件。选择经典 Outlook 后限定两个已授权文件夹中的一个、近 90 天，放入 Jira 状态、Confluence 订阅、人工回复和自定义排除样本。检查回执和检索结果，确认邮件均未进入后台总结。
@@ -17,5 +18,5 @@
 9. 保存日志前清理 Token、路径中的个人信息和客户数据。记录每个未测项。候选包通过实机验收后再决定发布。
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\verify-package.ps1 -ZipPath ..\DSH-Portable-1.1.0-rc.11-win-x64.zip -ExpectedVersion 1.1.0-rc.11
+powershell -NoProfile -ExecutionPolicy Bypass -File .\verify-package.ps1 -ZipPath ..\DSH-Portable-1.1.0-rc.12-win-x64.zip -ExpectedVersion 1.1.0-rc.12
 ```
