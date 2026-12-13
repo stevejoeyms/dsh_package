@@ -112,4 +112,5 @@ pwsh -File scripts/verify-package.ps1 -ZipPath 'C:\dshpkg\DSH-Portable-1.0.6-win
 - [BUILD.md](BUILD.md)：逐插件的构建细节（allowlist、依赖、BGE 资产、asar 补丁）。
 - [PLAYBOOK.md](PLAYBOOK.md)：决策记录、历史踩坑、测试矩阵、各版本经验。
 - [TEST-REPORT.md](TEST-REPORT.md)：每次发布的实测结果与未覆盖项。
+- [E2E-PLAYBOOK.md](E2E-PLAYBOOK.md)：验证分层、可执行 gate 契约（`scripts/e2e/`）、GUI 与悬浮窗做法、环境坑，以及新包落地路线（§8）。
 - [aimem-0.1.26-review/REVIEW-BRIEF.md](aimem-0.1.26-review/REVIEW-BRIEF.md)§11：以 aimem 为例的完整落地路径（0.1.27 → 1.0.7）。

@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "updated": "2026-12-13",
+  "purpose": "Executable contract for the DSH-Portable release gates. Contains no expected counts on purpose: numbers drift, contracts do not. Add a gate only with a why and an expect.",
+  "tokens": [
+    "{python}",
+    "{node}",
+    "{aimem_repo}",
+    "{dsh_package}",
+    "{package_dir}",
+    "{package_tgz}",
+    "{zip}",
+    "{payload}",
+    "{expected_version}"
+  ],
+  "gates": [
+    {
+      "id": "F0-clean-tree",
+      "layer": "F0",
+      "why": "frozen source: a dirty tree means the tested artifact is not the reviewed one",
+      "cwd": "{aimem_repo}",
+      "ps": "$s = git -C '{aimem_repo}' status --porcelain; if ($s) { $s; 'DIRTY-TREE' } else { 'CLEAN' }",
+      "expect": {
+        "exit": 0,
+        "contains": [
+          "CLEAN"
+        ],
+        "notContains": [
+          "DIRTY-TREE"
+        ]
+      },
+      "cost": "fast",
+      "optIn": false,
+      "requires": []
+    },
+    {
+      "id": "F1-version-agree",
+      "layer": "F0",
+      "why": "the root cause of same-number-different-code: __version__ and package.json disagree",
+      "cwd": "{aimem_repo}",
+      "ps": "& '{python}' -I -B '{dsh_package}/scripts/e2e/check-version.py' '{aimem_repo}'",
+      "expect": {
+        "exit": 0,
+        "contains": [
+          "VERSION OK"
+        ]
+      },
+      "cost": "fast",
+      "optIn": false,
+      "requires": []
+    },
+    {
+      "id": "L1-node-tests",
+      "layer": "L1",
+      "why": "panel rendering, admin RPC, model bridge and preference injection behave",
+      "cwd": "{aimem_repo}",
+      "ps": "& '{node}' --test 'dsh-plugin/client.test.cjs' 'dsh-plugin/aimem-admin.test.cjs' 'dsh-plugin/aimem-llm-bridge.test.cjs' 'dsh-plugin/index.test.mjs'",
+      "expect": {
+        "exit": 0,
+        "contains": [
+          "fail 0"
+        ],
+        "notContains": [
+          "not ok"
+        ]
+      },
+      "cost": "fast",
+      "optIn": false,
+      "requires": []
+    },
+    {
+      "id": "L1p-core-unittest",
+      "layer": "L1",
+      "why": "ledger, extraction, graph and projection logic still hold",
+      "cwd": "{aimem_repo}",
+      "ps": "& '{python}' -I -B -m unittest discover -s 'src/aimem/tests' -t 'src' -q",
+      "expect": {
+        "exit": 0,
+        "contains": [
+          "OK"
+        ],
+        "notContains": [
+          "FAILED"
+        ]
+      },
+      "cost": "medium",
+      "optIn": false,
+      "requires": []
+    },
+    {
+      "id": "L2-mcp-contract",
+      "layer": "L2",
+      "why": "the packaged runtime answers MCP initialize/tools/list/status with the required tool set",
+      "cwd": "{dsh_package}",
+      "ps": "& '{python}' -I -B '{dsh_package}/scripts/e2e/mcp-smoke.py' '{package_dir}'",
+      "expect": {
+        "exit": 0,
+        "contains": [
+          "MCP-SMOKE OK"
+        ],
+        "notContains": [
+          "MCP-SMOKE FAIL"
+        ]
+      },
+      "cost": "fast",
+      "optIn": true,
+      "requires": [
+        "package_dir"
+      ]
+    },
+    {
+      "id": "L3-packaged-e2e",
+      "layer": "L3",
+      "why": "the release tgz runs the full sync path end to end with citations and BGE",
+      "cwd": "{aimem_repo}",
+      "ps": "& '{python}' -I -B '{aimem_repo}/dsh-plugin/e2e_release.py' '{package_tgz}'",
+      "expect": {
+        "exit": 0,
+        "contains": [
+          "archive stdio E2E passed"
+        ]
+      },
+      "cost": "slow",
+      "optIn": true,
+      "requires": [
+        "package_tgz"
+      ],
+      "knownRed": {
+        "until": "2026-12-31",
+        "reason": "e2e_release.py:170 pins a 7-tool set while 0.1.26 exposes 12; replace the equality with a schema-derived subset (see docs/E2E-PLAYBOOK.md 7.4)"
+      }
+    },
+    {
+      "id": "L4-release-zip",
+      "layer": "L4",
+      "why": "the shipped zip has one root, four current tgz files, matching versions and a matching hash",
+      "cwd": "{dsh_package}",
+      "ps": "$sb = [scriptblock]::Create((Get-Content -Raw '{dsh_package}/scripts/verify-package.ps1')); & $sb -ZipPath '{zip}' -ExpectedVersion '{expected_version}'",
+      "expect": {
+        "exit": 0,
+        "contains": [
+          "RESULT PASS"
+        ]
+      },
+      "cost": "slow",
+      "optIn": true,
+      "requires": [
+        "zip"
+      ]
+    },
+    {
+      "id": "L5-gui-panel",
+      "layer": "L5",
+      "why": "the panel is visible in a real host, the digest buttons fill a draft and never submit",
+      "manual": true,
+      "steps": [
+        "web: dsh web --host 127.0.0.1 --port 7737 --no-open in an isolated DSH_HOME with the plugin installed into the web profile; drive with headless Chromium over CDP",
+        "desktop: start-dsh.cmd --remote-debugging-port=9333, poll /json/version, connectOverCDP, pick the page whose url starts with dsh-app://",
+        "assert: sidebar entry named in the locale renders, panel body contains the status block, digest button fills [contenteditable=true] without submitting",
+        "capture one screenshot per release; a screenshot without a DOM assertion is not evidence"
+      ]
+    }
+  ]
+}
