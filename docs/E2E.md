@@ -15,5 +15,5 @@
 9. 保存日志前清理 Token、路径中的个人信息和客户数据。记录每个未测项。候选包通过实机验收后再决定发布。
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\verify-package.ps1 -ZipPath ..\DSH-Portable-1.1.0-rc.4-win-x64.zip -ExpectedVersion 1.1.0-rc.4
+powershell -NoProfile -ExecutionPolicy Bypass -File .\verify-package.ps1 -ZipPath ..\DSH-Portable-1.1.0-rc.5-win-x64.zip -ExpectedVersion 1.1.0-rc.5
 ```
