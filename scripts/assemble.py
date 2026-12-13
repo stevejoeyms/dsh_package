@@ -110,6 +110,14 @@ def plugins(work, payload):
                 archive.getmember("package/client.js")
                 if meta.get("exports", {}).get("./client") != "./client.js":
                     raise ValueError(f"{meta['name']}: exports['./client'] must be ./client.js")
+            if meta["exports"].get("./locale/*.json") != "./locale/*.json":
+                raise ValueError(f"{path.name}: missing locale export")
+            for language in ("zh", "en"):
+                copy = json.load(archive.extractfile(f"package/locale/{language}.json"))["meta"]
+                if not all(isinstance(copy.get(k), str) and copy[k].strip() for k in ("title", "description")):
+                    raise ValueError(f"{path.name}: incomplete {language} install copy")
+                if language == "zh" and copy["description"] != meta["description"]:
+                    raise ValueError(f"{path.name}: inconsistent install copy")
             versions[meta["name"]] = meta["version"]
             artifacts[path.name] = digest(path).hex()
     expected = {"dsh-meeting-workspace", "@local/data-expert", "@local/aimem-memory",

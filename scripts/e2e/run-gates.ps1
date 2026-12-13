@@ -110,7 +110,7 @@ function Run-Gate($gate) {
     'L4-release-zip' {
       if ($ExpectedVersion -ne $lock.packageVersion) { throw 'ExpectedVersion conflicts with VERSION.json' }
       Assert-Hash $Zip $lock.releaseSha256
-      Invoke-Checked $hostExe @('-NoProfile','-NonInteractive','-File',"$root/scripts/verify-package.ps1",'-ZipPath',$Zip,'-ExpectedVersion',$ExpectedVersion) 'RESULT PASS'
+      Invoke-Checked $hostExe @('-NoProfile','-NonInteractive','-File',"$root/scripts/verify-package.ps1",'-ZipPath',$Zip,'-ExpectedVersion',$ExpectedVersion,'-ReleaseManifest',"$root/VERSION.json") 'RESULT PASS'
     }
     default { throw "Unsupported gate $($gate.id)" }
   }

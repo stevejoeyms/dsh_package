@@ -72,7 +72,13 @@ foreach ($entry in $manifest.plugins.PSObject.Properties) {
   $installed = Join-Path (Join-Path $ProfileDir 'node_modules') $entry.Name
   if (-not (Test-Path -LiteralPath $installed)) { continue }
   $item = Get-Item -LiteralPath $installed -Force
-  if ($item.LinkType) {
+  # pnpm normally links packages into its own virtual store.
+  $store = [IO.Path]::GetFullPath((Join-Path $ProfileDir 'node_modules/.pnpm')) + [IO.Path]::DirectorySeparatorChar
+  $target = [string]($item.Target | Select-Object -First 1)
+  if ($target -and ![IO.Path]::IsPathRooted($target)) {
+    $target = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $installed) $target))
+  }
+  if ($item.LinkType -and !$target.StartsWith($store, [StringComparison]::OrdinalIgnoreCase)) {
     $linked = $true
     [void]$drift.Add(($entry.Name + ' is a ' + $item.LinkType + ' -> ' + ($item.Target -join ',')))
     continue
@@ -93,7 +99,13 @@ if ($drift.Count -gt 0) {
   foreach ($entry in $manifest.plugins.PSObject.Properties) {
     $installed = Join-Path (Join-Path $ProfileDir 'node_modules') $entry.Name
     if (Test-Path -LiteralPath $installed) {
-      Remove-Item -LiteralPath $installed -Recurse -Force
+      $node = Get-Item -LiteralPath $installed -Force
+      if ($node.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        # Never recurse through a developer junction into the original source.
+        [IO.Directory]::Delete($installed, $false)
+      } else {
+        Remove-Item -LiteralPath $installed -Recurse -Force
+      }
     }
   }
   $modulesDir = Join-Path $ProfileDir 'node_modules'

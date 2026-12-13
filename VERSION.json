@@ -1,28 +1,30 @@
 {
-  "packageVersion": "1.1.0-rc.9",
+  "packageVersion": "1.1.0-rc.10",
   "dshVersion": "0.3.0-rc.1",
   "sources": {
-    "ds_aimem": "11db47035a7ff2bf22433c21172f8a49c8b64894",
-    "ds_analysis": "d53e466da70150d0d5a37eb94524d87a1c054052",
-    "ds_playwright": "887515912f2f645edddd0802d03d3b9b5d6ebf1e",
-    "ds_plugin": "6fa114ff115fcca7e37c8715a195a5d1fd1456ce",
-    "ds_privacy": "b0c654ba53ecc204f0a1f665a95a7b7518d65f58"
+    "ds_aimem": "e6c535b635264e6504f616868008474db5729b12",
+    "ds_analysis": "f43e060d984ec2bf715e2df96b4e2983fefb12c4",
+    "ds_playwright": "8bc27cde97ae37957564831df86f597c2895dc4e",
+    "ds_plugin": "ce49a5afd98c0be714c7b935a26a0ab5107370ab",
+    "ds_privacy": "be71958f34a21298a1d8f6ed9eaeb0a93c7d5cb4"
   },
   "asarSha256": "a9d03513bcd6028132cb9e8061715a0ffb42267d027aff42a4a87f4d1b38ced1",
   "platform": "win32-x64",
   "plugins": {
-    "@local/aimem-memory": "0.1.30",
-    "dsh-meeting-workspace": "0.3.0",
-    "@local/data-expert": "0.1.9",
-    "@local/ds-privacy": "0.1.1",
-    "@local/playwrightme-connection": "0.1.10"
+    "@local/aimem-memory": "0.1.31",
+    "dsh-meeting-workspace": "0.3.1",
+    "@local/data-expert": "0.1.11",
+    "@local/ds-privacy": "0.1.3",
+    "@local/playwrightme-connection": "0.1.12"
   },
   "artifacts": {
-    "aimem-memory-0.1.30-win-x64.tgz": "6aa5043971e941e8ad24a6ab3eb4ae9b9f2b17c39594d7138493f2bf1706b078",
-    "dsh-meeting-workspace-0.3.0.tgz": "de812a00756c137157e76b0f3dd9c8d3e3d375fa714cf06d1c67a79a8dbf863c",
-    "local-ds-privacy-0.1.1.tgz": "be1ae211ead428539ea6092b24a70b614736085d9d9d00cefc478470f450f483",
-    "local-data-expert-0.1.9.tgz": "aa33d988cfe4f8f1799e5dddd8bbab3164b94b564901808aed1a97f8f56c2b46",
-    "local-playwrightme-connection-0.1.10.tgz": "BD990D0DEFE4BFD1B1A39BA66989130652DF436C0845D3CD2E5771BF4605E9C3"
+    "aimem-memory-0.1.31-win-x64.tgz": "a1cc3cd052ada7ac1ce5c799a4da63ada085106cdeb52ccfe86d3cd4efc38462",
+    "dsh-meeting-workspace-0.3.1.tgz": "ef7702193d494a58cb80009f5ea84c872c6ef61a4886194eada6c8abb49e470c",
+    "local-data-expert-0.1.11.tgz": "317201a6b868da5aec68536ad5b979df56ab1655948a31b908d655c88902819d",
+    "local-ds-privacy-0.1.3.tgz": "0e19558600d86d6034a43ab076d205369763b4b72623abac8b65c46622a713d9",
+    "local-playwrightme-connection-0.1.12.tgz": "10d84fea80c35ef92beacae6559e402d385d9223464e5149c88e1e3639c2df3c"
   },
-  "releaseAsset": "DSH-Portable-1.1.0-rc.9-win-x64.zip"
+  "releaseAsset": "DSH-Portable-1.1.0-rc.10-win-x64.zip",
+  "releaseSha256": "05C80C5721838ECE9A1928971938D1C83DAB5625080839715D1228CBB6FADDDA",
+  "releaseSize": 716485336
 }

@@ -2,7 +2,8 @@
 param(
   [Parameter(Mandatory = $true)][string]$ZipPath,
   [string]$ExpectedVersion = '',
-  [string]$SumsFile = ''
+  [string]$SumsFile = '',
+  [string]$ReleaseManifest = ''
 )
 $ErrorActionPreference = 'Stop'
 $ZipPath = (Resolve-Path -LiteralPath $ZipPath).Path
@@ -91,14 +92,23 @@ try {
   $zipBytes = (Get-Item -LiteralPath $ZipPath).Length
   $rawBytes = ($entries | Measure-Object -Property Length -Sum).Sum
   $sha = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash
-  $recordedSha = [string]$versionJson.releaseSha256
-  if ($recordedSha -match '^[0-9A-Fa-f]{64}$') {
-    $fail += Check 'version-sha' ($recordedSha.ToUpper() -eq $sha) ('in-zip=' + $recordedSha.Substring(0, 16) + ' actual=' + $sha.Substring(0, 16))
-  } else {
-    Write-Output ('INFO  version-sha        deferred: ' + $recordedSha)
+  # The archive cannot contain its own final digest.
+  if ($ReleaseManifest) {
+    $external = Get-Content -LiteralPath $ReleaseManifest -Raw -Encoding UTF8 | ConvertFrom-Json
+    $fail += Check 'version-sha' ($external.releaseSha256 -eq $sha) 'external VERSION.json'
+    $fail += Check 'version-size' ($external.releaseSize -eq $zipBytes) "bytes=$zipBytes"
+    foreach ($field in 'packageVersion','releaseAsset','dshVersion','platform','asarSha256') {
+      $fail += Check "manifest-$field" ($external.$field -ceq $versionJson.$field) 'external vs embedded'
+    }
+    foreach ($field in 'sources','plugins','artifacts') {
+      $keys = @($versionJson.$field.PSObject.Properties.Name)
+      $same = $keys.Count -eq 5 -and @($external.$field.PSObject.Properties.Name).Count -eq 5
+      foreach ($key in $keys) {
+        if (!$external.$field.$key -or $external.$field.$key -cne $versionJson.$field.$key) { $same = $false }
+      }
+      $fail += Check "manifest-$field" $same 'external vs embedded'
+    }
   }
-  $recordedSize = $versionJson.releaseSize
-  if ($null -ne $recordedSize) { $fail += Check 'version-size' ([long]$recordedSize -eq $zipBytes) ('in-zip=' + $recordedSize + ' actual=' + $zipBytes) }
 
   Write-Output ('INFO  entries=' + $entries.Length + '  zipBytes=' + $zipBytes + '  payloadBytes=' + $rawBytes)
   Write-Output ('INFO  sha256=' + $sha)
@@ -106,7 +116,7 @@ try {
   foreach ($t in $tgz) { Write-Output ('INFO  tgz  ' + (Split-Path -Leaf $t)) }
 
   if (Test-Path -LiteralPath $SumsFile) {
-    $line = @(Get-Content -LiteralPath $SumsFile | Where-Object { $_ -like ('*' + (Split-Path -Leaf $ZipPath)) })
+    $line = @(Get-Content -LiteralPath $SumsFile | Where-Object { $_.Trim() -match ('^[a-f0-9]{64}\s+' + [regex]::Escape((Split-Path -Leaf $ZipPath)) + '$') })
     $ok = $false
     if ($line.Count -eq 1) { $ok = (((($line[0].Trim()) -split '\s+')[0]).ToUpper() -eq $sha) }
     $fail += Check 'sha256sums' $ok ('file=' + (Split-Path -Leaf $SumsFile))

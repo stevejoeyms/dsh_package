@@ -9,7 +9,8 @@ $PayloadDir = (Resolve-Path -LiteralPath $PayloadDir).Path
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $PayloadDir 'VERSION.json') | ConvertFrom-Json
 if ($Version -and $Version -ne $manifest.packageVersion) { throw 'Version mismatch' }
 if (!$OutputZip) { $OutputZip = Join-Path (Split-Path -Parent $PayloadDir) $manifest.releaseAsset }
-$OutputZip = [IO.Path]::GetFullPath($OutputZip)
+$OutputZip = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputZip)
+if ((Split-Path -Parent $OutputZip) -eq $PayloadDir) { throw 'Output must be outside the payload' }
 if ((Split-Path -Leaf $OutputZip) -ne $manifest.releaseAsset) { throw 'Unexpected asset name' }
 $required = @(
   'app/DeepSeek Harness.exe', 'app/resources/app.asar', 'template/profile/package.json',
@@ -42,5 +43,9 @@ try {
 } finally {
   if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
 }
-& (Join-Path $PSScriptRoot 'verify-package.ps1') -ZipPath $OutputZip -ExpectedVersion $manifest.packageVersion
-if ($LASTEXITCODE -ne 0) { throw 'ZIP verification failed' }
+$release = Join-Path $parent 'VERSION.json'
+$manifest | Add-Member -NotePropertyName releaseSha256 -NotePropertyValue $hash -Force
+$manifest | Add-Member -NotePropertyName releaseSize -NotePropertyValue (Get-Item -LiteralPath $OutputZip).Length -Force
+[IO.File]::WriteAllText($release, (($manifest | ConvertTo-Json -Depth 10) + "`n"), [Text.UTF8Encoding]::new($false))
+& (Join-Path $PSScriptRoot 'verify-package.ps1') -ZipPath $OutputZip -ExpectedVersion $manifest.packageVersion -ReleaseManifest $release
+if (!$? -or $LASTEXITCODE -ne 0) { throw 'ZIP verification failed' }

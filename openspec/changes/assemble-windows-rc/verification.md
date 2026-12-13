@@ -37,3 +37,27 @@
 从校验过的官方 EXE 单独提取 app.asar，SHA-256 与 VERSION.json 的 asarSha256 相同，应用名 @deepseek-ai/dsh-desktop。模拟 USERPROFILE 下预置 .dsh/sessions 样本、desktop 配置和自定义 playwrightme.json。清除测试进程 DSH_HOME，在中文空格路径运行上述 PowerShell 安装命令两次。将 Windows dsh.cmd 入口替换为调用同版本 Mac CLI 的本地脚本，保留安装逻辑。两次退出 0，原会话样本、配置标记和浏览器配置均保留，五个插件无重复，九个技能就绪。见 .tmp/upgrade.log。
 
 Windows 桌面历史续聊、真实账号、录音转写、模型和浏览器联调、PowerShell 5.1 仍待 docs/E2E.md 实机验收。OpenSpec 变更保留开放。
+
+## 1.1.0-rc.10 · 2026-12-13
+
+基于 4b273b6，五仓提交及插件版本见根目录 VERSION.json。macOS arm64，DSH 0.3.0-rc.1，合成数据，模拟上游。各仓执行 openspec validate --all --strict --no-interactive 共 27 项通过。Windows 桌面验收仍开放。
+
+### AC-01 / AC-06
+
+按 docs/BUILD.md 组装，五个 tgz 都有 zh/en 标题和说明，中文与 manifest 一致。六个 README 本地链接均存在。以下检查在各插件仓执行，日志保存在构建机 .tmp/ 下。
+
+- AIMem e6c535b，python -m unittest discover -s src/aimem/tests 与 -s dsh-plugin 分别 231 和 54 通过，node --test dsh-plugin/*.test.* 31 通过、1 个 Windows runner 跳过。python integration/summary_host.py 两种路由、四次模型请求，八类合成个人信息未直发。见 aimem10.log。
+- Analysis f43e060，python3.13 scripts/run_gate.py 七场景、28 个单测和安装包验证通过，node --test plugins/data-expert/review.test.mjs 六项通过。见 analysis10.log。
+- Privacy be71958，python3.13 -m unittest discover -s tests 26 项、npm test 九项通过。python3.13 -m tests.dsh_probe --both 两条链路的用户输入与工具回传通过。见 privacy10.log。
+- Meeting ce49a5a，node run-tests.mjs 初跑三项平台假设不成立。模拟下载明确指定 Windows x64，绝对路径测试使用当前平台语法。重跑 48 通过，真实录音一项跳过。见 meeting10b.log 的 TAP 统计。
+- Playwright 8bc27cd，插件目录 node test/guard.cjs 和 node test/smoke.cjs 各 16 项。node --test test/controls.cjs 新增用例修复前复现拒绝后卡住，修复后 11 项通过。npm pack 后 python3.13 team-edition/test_build_skill.py 四项通过，最终归档与上游 lock 摘要一致。见上游 verification.md。
+
+### AC-02 / AC-04 / AC-06
+
+python3.13 scripts/e2e/mac-upgrade.py .tmp/previous-rc2/DSH-Portable --pwsh .tmp/pwsh/pwsh 四轮通过，含中文空格路径、rc.2 升级、重装、模拟外部开发链接修复。逐项核验已安装版本、语言文件、会话标记、自定义配置、开发目录保留。真实 Mac CLI，模拟桌面入口。见 .tmp/mac-upgrade10.log。未验证 Windows GUI 展示、NTFS junction 或真实旧会话续聊。
+
+### AC-03 / AC-05
+
+- scripts/build-package.ps1 与 ZIP CRC 校验通过，8278 文件，716485336 字节，SHA256 05C80C5721838ECE9A1928971938D1C83DAB5625080839715D1228CBB6FADDDA。单根，无第二版 ZIP、大小写冲突或用户目录。外部清单篡改来源后 verify-package.ps1 -ReleaseManifest 返回 1。见 .tmp/zip10b.log、.tmp/bad10.log。
+- pwsh -NoProfile -File scripts/e2e/run-gates.ps1 -Only F0,L1,L4,L5 -Python /private/tmp/aimem-env/bin/python -Node /opt/homebrew/bin/node -AimemRepo .tmp/ds_aimem -Strict -Receipt .tmp/gates10.json 返回 6 PASS、1 MANUAL。隔离环境核心套件跳过一个可选依赖用例，已在完整环境通过。scripts/e2e/test-gates.ps1 八个反例通过。
+- L2/L3 和 L5、上轮实机遗留见 docs/TEST-REPORT.md，不将 rc.9 实测沿用为本轮通过。

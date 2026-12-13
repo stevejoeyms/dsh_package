@@ -1,13 +1,13 @@
 {
-  "packageVersion": "1.1.0-rc.9",
+  "packageVersion": "1.1.0-rc.10",
   "dshVersion": "0.3.0-rc.1",
   "desktopSha512": "uHDwdrAlSFAOWN6ZL7r7wxlxheD09/08gfqX7Z2buo376X1mw9QrJvO29unMXWhmPHyQMAQ8CWmSRbxbox4E2g==",
   "baseSha256": "714ede6c39303fd8774b51dd82202ea0d218f053aa42b14d6b3167717e4a8da1",
   "sources": {
-    "ds_aimem": "11db47035a7ff2bf22433c21172f8a49c8b64894",
-    "ds_analysis": "d53e466da70150d0d5a37eb94524d87a1c054052",
-    "ds_playwright": "887515912f2f645edddd0802d03d3b9b5d6ebf1e",
-    "ds_plugin": "6fa114ff115fcca7e37c8715a195a5d1fd1456ce",
-    "ds_privacy": "b0c654ba53ecc204f0a1f665a95a7b7518d65f58"
+    "ds_aimem": "e6c535b635264e6504f616868008474db5729b12",
+    "ds_analysis": "f43e060d984ec2bf715e2df96b4e2983fefb12c4",
+    "ds_playwright": "8bc27cde97ae37957564831df86f597c2895dc4e",
+    "ds_plugin": "ce49a5afd98c0be714c7b935a26a0ab5107370ab",
+    "ds_privacy": "be71958f34a21298a1d8f6ed9eaeb0a93c7d5cb4"
   }
 }

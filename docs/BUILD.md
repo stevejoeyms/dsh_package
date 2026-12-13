@@ -32,3 +32,14 @@ openspec validate --all --strict --no-interactive
 - Playwright 运行时清单必须匹配上游。六个会议技能继承自 1.0.6，附本次会议源码的 contracts。分析和浏览器技能来自本次源码。会议本地资产通过原插件导入并二次打开验证。
 - 插件名和版本从 tgz 内部读取，安装按清单逐个校验。最终 ZIP 的摘要单独保存。宿主安装程序、上一版 ZIP、个人数据和源码缓存均在打包目录外。
 - 旧版 [验证记录](TEST-REPORT.md) 对应既往发行包。当前候选验收状态见 [OpenSpec 记录](../openspec/changes/assemble-windows-rc/verification.md)。
+
+## rc.10 起的交接检查
+
+构建成功后，ZIP 同级的 VERSION.json 包含最终摘要和大小。将这个文件与 SHA256SUMS.txt 一起同步到仓库根目录后运行 L4。不要改写 ZIP 中的 VERSION.json，否则 ZIP 自身摘要也会改变。
+
+```powershell
+Copy-Item payload/VERSION.json,payload/SHA256SUMS.txt -Destination .
+pwsh -NoProfile -File scripts/e2e/run-gates.ps1 -Only L4 -Strict
+```
+
+在装有 DSH 和 PowerShell 的 Mac 上，可用 `python3.13 scripts/e2e/mac-upgrade.py .tmp/previous-rc2/DSH-Portable` 模拟升级。参数为可信的上一版解压目录，当前包默认取 payload/DSH-Portable。脚本使用临时用户目录、真实 Mac CLI 和模拟的桌面程序入口，不运行 Windows 可执行文件。
