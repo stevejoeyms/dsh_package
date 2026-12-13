@@ -1,8 +1,8 @@
 {
-  "packageVersion": "1.1.0-rc.1",
+  "packageVersion": "1.1.0-rc.2",
   "dshVersion": "0.3.0-rc.1",
   "sources": {
-    "ds_aimem": "533fbd408c37d74053c1ca988388e60c505293b8",
+    "ds_aimem": "177d9a3ecca08c396352ad17524a7817b84a6aae",
     "ds_analysis": "a7b8f520ee9c73e91b03843561cc1dd92d1872f3",
     "ds_playwright": "526f0103cecdf669fcb5b7ed62490d6bdc9e7b07",
     "ds_plugin": "6fa114ff115fcca7e37c8715a195a5d1fd1456ce",
@@ -11,20 +11,20 @@
   "asarSha256": "a9d03513bcd6028132cb9e8061715a0ffb42267d027aff42a4a87f4d1b38ced1",
   "platform": "win32-x64",
   "plugins": {
-    "@local/aimem-memory": "0.1.28",
+    "@local/aimem-memory": "0.1.29",
     "dsh-meeting-workspace": "0.3.0",
     "@local/data-expert": "0.1.4",
     "@local/ds-privacy": "0.1.0",
     "@local/playwrightme-connection": "0.1.8"
   },
   "artifacts": {
-    "aimem-memory-0.1.28-win-x64.tgz": "3e452a4e2c8d16d082ed9719790337919202c2cbbf3c412381d8f9f5f07184a2",
+    "aimem-memory-0.1.29-win-x64.tgz": "7177d46943c137e8c4446de8c525cfe5c7e6ffd7a71654d07042ad82ec659574",
     "dsh-meeting-workspace-0.3.0.tgz": "56a99bd7e3404b2d64a5285a7c9f05df1360ae14cfc7b39ed1a0958bcf51d5fa",
     "local-data-expert-0.1.4.tgz": "92e2805fc8a5d8d529e8e382eb3ae5d40a73628c1049aa3954ad6c7ddddde9b7",
     "local-ds-privacy-0.1.0.tgz": "90285776112b22ba059a6215b5a135b26f13a3347e4a5f942c9fcf1e7dfe2d33",
     "local-playwrightme-connection-0.1.8.tgz": "8e35090ccb738aa48078663a79f03bdd0c59dd1811d407eea944399ac73c0b55"
   },
-  "releaseAsset": "DSH-Portable-1.1.0-rc.1-win-x64.zip",
-  "releaseSha256": "EB2514A8FF80E5B4C988D332C6D96E257C13B9589A7F646C60476069B4186AAA",
-  "releaseSize": 716483785
+  "releaseAsset": "DSH-Portable-1.1.0-rc.2-win-x64.zip",
+  "releaseSha256": "F5854ABCC5F287CDD61258B20E5C36F64BC223007AD61BDBDEBAC4976CF92567",
+  "releaseSize": 716490182
 }

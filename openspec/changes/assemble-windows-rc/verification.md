@@ -1,3 +1,12 @@
+# 1.1.0-rc.2 验收记录
+
+2026-12-13，在 rc.1 基础上更新 AIMem 和交付文档。旧包已移出 payload。
+
+- AC-01 远端 main 重新核对。四个未变的上游提交与锁文件一致，AIMem 基于远端 533fbd4 加上本地 main 的 177d9a3，版本 0.1.29。该提交尚未推送，异机重建需要先取得此提交。五个插件从 git archive 重建，除 AIMem 外四项 tgz 摘要与 rc.1 一致。见 .tmp/build-rc2.log。
+- AC-02 / AC-04 以实际 setup.ps1、PowerShell 7 和本机同版 DSH CLI 在含中文和空格的隔离目录模拟安装 rc.1、升级 rc.2、再装 rc.2。三个阶段均通过，AIMem 0.1.28 替换为 0.1.29，五个依赖、七个 bundles，原会话标记、用户配置和浏览器配置保持不变。Windows 可执行入口由 macOS 脚本代理。见 .tmp/upgrade-rc2.log。
+- AC-03 PowerShell ZIP 验证 RESULT PASS。归档 716490182 字节，8278 文件，最长路径 188 字符。另用 Python 检查全量 CRC、SHA-256、单根目录、大小写冲突、五个插件摘要、无旧 ZIP、AIMem 新模块和模型，对照本地源码逐字节核对关键文件。见 .tmp/zip-rc2.log、SHA256SUMS.txt。
+- Windows 真实桌面、经典 Outlook、BGE 与全部插件联调仍待实机。已补充 docs/E2E.md。以下为前次验收，按当时版本解读。
+
 # 1.1.0-rc.1 验收记录
 
 2026-12-13，macOS arm64、Python 3.13、PowerShell 7.7.1、DSH CLI 0.3.0-rc.1。打包仓库基线 6ce0a16，最终代码对应本记录所在提交。五个上游版本及完整提交见 sources.json 和 VERSION.json，打包后逐个 git ls-remote origin refs/heads/main 一致。

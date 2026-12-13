@@ -14,7 +14,7 @@ This repository and its release asset redistribute the following components.
 | --- | --- | --- |
 | `dsh-meeting-workspace` 0.3.0 | https://github.com/stevejoeyms/ds_plugin | Source provided by its author |
 | `@local/data-expert` 0.1.4 | https://github.com/stevejoeyms/ds_analysis | Source provided by its author |
-| `@local/aimem-memory` 0.1.28 | https://github.com/stevejoeyms/ds_aimem | MIT; bundles a local BGE embedding runtime |
+| `@local/aimem-memory` 0.1.29 | https://github.com/stevejoeyms/ds_aimem | MIT; bundles a local BGE embedding runtime |
 | `@local/playwrightme-connection` 0.1.8 | https://github.com/stevejoeyms/ds_playwright | Upstream declares UNLICENSED |
 | `@local/ds-privacy` 0.1.0 | https://github.com/stevejoeyms/ds_privacy | Source provided by its author |
 
