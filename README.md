@@ -2,7 +2,12 @@
 
 让团队从一次会议继续做分析、查业务系统、回溯决策，并在向外分享资料前处理个人信息。**使用原版 DSH 的同事可沿用原有对话。** 一个 ZIP 带齐 DeepSeek Harness Desktop、五个插件、九个技能和两套本地模型。
 
-**1.1.0-rc.6 是 Windows 验收候选包**，内置 DSH 0.3.0-rc.1。使用候选 ZIP 和配套 SHA256SUMS.txt 测试。GitHub [Latest](https://github.com/stevejoeyms/dsh_package/releases/latest) 和默认在线安装器指向已发布版本。
+**1.1.0-rc.7 是 Windows 验收候选包**，内置 DSH 0.3.0-rc.1。使用候选 ZIP 和配套 SHA256SUMS.txt 测试。GitHub [Latest](https://github.com/stevejoeyms/dsh_package/releases/latest) 和默认在线安装器指向已发布版本。
+
+## 1.1.0-rc.7 修复
+
+- 数据专家（0.1.8）的独立复核把每组的**必需 id 列表**直接写进提示词，并在本地按引擎规则校验行内容；不合格就用拒绝原因重试一次，仍不合格时报出具体是哪条规则、缺哪些 id。以前任何不合格都只得到「独立复核缺失、不完整或已过期」，看不出差在哪。
+- 数据专家版本 0.1.7 → **0.1.8**，保证 setup 会替换已安装的旧副本。
 
 ## 1.1.0-rc.6 修复
 
@@ -33,8 +38,8 @@
 3. 双击 `start-dsh.cmd`。需要模型时，按桌面端提示登录或配置服务。首次测试见 [Windows E2E](docs/E2E.md)。
 
 ```powershell
-Get-FileHash .\DSH-Portable-1.1.0-rc.6-win-x64.zip -Algorithm SHA256
-tar.exe -xf .\DSH-Portable-1.1.0-rc.6-win-x64.zip
+Get-FileHash .\DSH-Portable-1.1.0-rc.7-win-x64.zip -Algorithm SHA256
+tar.exe -xf .\DSH-Portable-1.1.0-rc.7-win-x64.zip
 ```
 
 ## 五个工作场景
@@ -43,7 +48,7 @@ tar.exe -xf .\DSH-Portable-1.1.0-rc.6-win-x64.zip
 | --- | --- | --- |
 | [会议助手](https://github.com/stevejoeyms/ds_plugin) | 0.3.0 | 采集麦克风与系统声音，本机转写访谈，经授权整理纪要和待办 |
 | [AIMem](https://github.com/stevejoeyms/ds_aimem) | 0.1.30 | 记住偏好，从过去的对话找回决策、原因和原文出处 |
-| [Analysis](https://github.com/stevejoeyms/ds_analysis) | 0.1.7 | 核对报表、分析异常，交付前复核原题、计算证据和结论 |
+| [Analysis](https://github.com/stevejoeyms/ds_analysis) | 0.1.8 | 核对报表、分析异常，交付前复核原题、计算证据和结论 |
 | [Playwright](https://github.com/stevejoeyms/ds_playwright) | 0.1.9 | 连接已登录的 Edge 或 Chrome，查询网页数据库、核验业务流程、测试表单 |
 | [Privacy](https://github.com/stevejoeyms/ds_privacy) | 0.1.1 | 用 @Privacy 导出脱敏副本，或通过受保护模型路由替换请求里的个人信息 |
 
