@@ -4,6 +4,8 @@
 
 **1.1.0-rc.9 是 Windows 验收候选包**，内置 DSH 0.3.0-rc.1。使用候选 ZIP 和配套 SHA256SUMS.txt 测试。GitHub [Latest](https://github.com/stevejoeyms/dsh_package/releases/latest) 和默认在线安装器指向已发布版本。
 
+要复核这个候选包，直接看 [docs/REVIEW-1.1.0-rc.9.md](docs/REVIEW-1.1.0-rc.9.md)：改了什么、测了什么、没测什么、还剩哪些问题。
+
 ## 1.1.0-rc.9 修复
 
 - 浏览器连接（0.1.10）的「测试连接」不再误报不可用：宿主自检改读 `invocation.peer.principal`（DSH 0.3 把调用方放在这里），浏览器端改从 RPC 信封的 `result.value.status` 取状态。以前 Token 明明有效，面板仍显示「测试不可用，请检查插件版本并重启」——两条缺陷叠在一起，只修一条都看不到「连接通过」。
