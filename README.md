@@ -2,7 +2,12 @@
 
 让团队从一次会议继续做分析、查业务系统、回溯决策，并在向外分享资料前处理个人信息。**使用原版 DSH 的同事可沿用原有对话。** 一个 ZIP 带齐 DeepSeek Harness Desktop、五个插件、九个技能和两套本地模型。
 
-**1.1.0-rc.8 是 Windows 验收候选包**，内置 DSH 0.3.0-rc.1。使用候选 ZIP 和配套 SHA256SUMS.txt 测试。GitHub [Latest](https://github.com/stevejoeyms/dsh_package/releases/latest) 和默认在线安装器指向已发布版本。
+**1.1.0-rc.9 是 Windows 验收候选包**，内置 DSH 0.3.0-rc.1。使用候选 ZIP 和配套 SHA256SUMS.txt 测试。GitHub [Latest](https://github.com/stevejoeyms/dsh_package/releases/latest) 和默认在线安装器指向已发布版本。
+
+## 1.1.0-rc.9 修复
+
+- 浏览器连接（0.1.10）的「测试连接」不再误报不可用：宿主自检改读 `invocation.peer.principal`（DSH 0.3 把调用方放在这里），浏览器端改从 RPC 信封的 `result.value.status` 取状态。以前 Token 明明有效，面板仍显示「测试不可用，请检查插件版本并重启」——两条缺陷叠在一起，只修一条都看不到「连接通过」。
+- 浏览器连接版本 0.1.9 → **0.1.10**，owner 判定收敛为 `isOwner()`，并补 6 条单测（`peer.principal` 放行、member 拒绝、旧字段兼容、peer 优先）防止回退。
 
 ## 1.1.0-rc.8 修复
 
@@ -43,8 +48,8 @@
 3. 双击 `start-dsh.cmd`。需要模型时，按桌面端提示登录或配置服务。首次测试见 [Windows E2E](docs/E2E.md)。
 
 ```powershell
-Get-FileHash .\DSH-Portable-1.1.0-rc.8-win-x64.zip -Algorithm SHA256
-tar.exe -xf .\DSH-Portable-1.1.0-rc.8-win-x64.zip
+Get-FileHash .\DSH-Portable-1.1.0-rc.9-win-x64.zip -Algorithm SHA256
+tar.exe -xf .\DSH-Portable-1.1.0-rc.9-win-x64.zip
 ```
 
 ## 五个工作场景
