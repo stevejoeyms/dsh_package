@@ -4,7 +4,7 @@
 
 **当前候选版 1.1.0-rc.10**，内置 DSH 0.3.0-rc.1。使用配套 ZIP 和 SHA256SUMS.txt。原版 DSH 用户请先备份会话和设置。默认在线安装器仍指向[已发布版本](https://github.com/stevejoeyms/dsh_package/releases/latest)。
 
-本次更新了五个插件的安装说明，修复浏览器授权中断后无法继续操作的问题。分析报告会说明复核缺了哪些内容，某个文件被占用时仍可继续生成其他格式。**本版待 Windows 复测。** [上轮实测记录](https://github.com/stevejoeyms/dsh_package/blob/main/docs/REVIEW-1.1.0-rc.9.md)
+本次更新了五个插件的安装说明，修复浏览器授权中断后无法继续操作的问题。分析报告会说明复核缺了哪些内容，某个文件被占用时仍可继续生成其他格式。**本版已过 Windows 就地升级实测。** [实测记录](https://github.com/stevejoeyms/dsh_package/blob/main/docs/E2E-REPORT-2026-12-13-rc10.md) · [上轮 rc.9 记录](https://github.com/stevejoeyms/dsh_package/blob/main/docs/REVIEW-1.1.0-rc.9.md)
 
 ## 第一次使用
 

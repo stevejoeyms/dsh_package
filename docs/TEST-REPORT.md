@@ -132,7 +132,7 @@
 
 ## 1.1.0-rc.10 集成复核（2026-12-13）
 
-基于 [rc.9 现场记录](REVIEW-1.1.0-rc.9.md) 与五仓 main 重新打包。新组合通过 macOS 自动回归，仍需 [Windows 验收](E2E.md)。详见 [命令和结果](../openspec/changes/assemble-windows-rc/verification.md)。
+基于 [rc.9 现场记录](REVIEW-1.1.0-rc.9.md) 与五仓 main 重新打包。新组合通过 macOS 自动回归，Windows 就地升级见 [rc.10 Windows 实测](E2E-REPORT-2026-12-13-rc10.md)。详见 [命令和结果](../openspec/changes/assemble-windows-rc/verification.md)。
 
 | 复核项 | 结论 |
 | --- | --- |
@@ -145,3 +145,11 @@
 | 升级 | 正常 pnpm 链接不触发清锁。修复外部开发链接时只移除链接，保留原目录 |
 
 上轮 U-1 至 U-4 仍需受管浏览器、音频设备、真实受保护上游和 Outlook 授权。U-5 为可选 PDF。U-6 至 U-8 仍需无缓存断网安装、独立 Windows 中文路径和旧版升级实测。1.0.x 包内独立会话不自动迁移。
+### Windows 就地升级实测（2026-12-13）
+
+- 取件：Release 资产 716,485,336 字节，SHA-256 `05C80C5721838ECE9A1928971938D1C83DAB5625080839715D1228CBB6FADDDA`，与 Release 的 `SHA256SUMS.txt`、仓库 `VERSION.json` 三方一致。
+- `run-gates.ps1 -Only L4 -Strict` → PASS；`verify-package.ps1 -ReleaseManifest` → 39 项全过（含 `version-sha`、`version-size` 和六个 `manifest-*`），8,278 条目。
+- 就地升级 rc.9 → rc.10：`setup.ps1` 退出 0，五插件 0.1.31 / 0.3.1 / 0.1.11 / 0.1.3 / 0.1.12，四个 `client.js` 全部 200，`policy.js` 读 `peer.principal`，会话与配置保留。
+- 界面：插件页五项中文说明与包内 `locale/zh.json` 一致；`@` 菜单「插件」分组五项齐全；「测试连接」`POST /api/playwrightme/check → 200` 且面板显示「连接通过」；会议端点 200；`data_expert_exec list-ops` 8 个算子；AIMem `active=16`、`bundled_bge=true`、无 stale runtime。
+- 缺陷 E-1：`run-gates.ps1 -Only L2,L3` 在 Windows 失败——`mcp-smoke.py` 用 `-I -S` 重执行自己，且随包 Python 3.12.14 没有 pywin32。旁装 pywin32 后 L2 `MCP-SMOKE OK`、L3 `MCP-SYNC OK` 都通过，说明包本身合规，待修的是门。
+- 未覆盖：`setup.ps1` 的 pnpm 链接漂移规则（本机 profile 是普通目录，非 `.pnpm` 链接）、同版本幂等重跑、数据专家 G1–G5、会议 ASR/纪要、隐私探针、真实业务登录态。
