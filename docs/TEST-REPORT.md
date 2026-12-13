@@ -120,3 +120,12 @@
 - 产物：`DSH-Portable-1.0.6-win-x64.zip`（546,996,201 字节，8,913 个文件），SHA256 `714EDE6C39303FD8774B51DD82202EA0D218F053AA42B14D6B3167717E4A8DA1`。
 - 隔离安装：payload 内 `setup.ps1` 离线安装 4 个插件成功，装上 aimem 0.1.26；安装目录含 `aimem-llm-bridge.js`/`aimem-admin.js`，`plugin_runtime.py` 无 `auto_promote_threshold`，`scheduler.py` 含 `promote_llm_candidates`。
 - 未覆盖：1.0.6 实机 UI 截图（app 与 1.0.5 相同，未重复启动 GUI 冒烟）；真实 Outlook 回填。
+
+## 1.1.0-rc.9 补充：playwrightme 0.1.10 与冷装验收（2026-12-13）
+
+- 插件包：`local-playwrightme-connection-0.1.10.tgz`，11,889 字节，SHA-256 `BD990D0DEFE4BFD1B1A39BA66989130652DF436C0845D3CD2E5771BF4605E9C3`。
+- 修复：宿主 `lib/policy.js` 改从 `invocation.peer.principal` 取调用方（DSH 0.3 把调用方移到了这里），浏览器端改从 RPC 信封的 `result.value.status` 取状态；owner 判定收敛成 `ownerOf()`/`isOwner()`，新增 `test/guard.cjs` 6 条断言。
+- 产物：`DSH-Portable-1.1.0-rc.9-win-x64.zip`（716,324,851 字节，8,278 项），SHA256 `A11EC6E9B87128DD09075770F34439C307A9BE1E7417D5FE8C80E7D061E1BA18`；`verify-package.ps1 -ExpectedVersion 1.1.0-rc.9` → RESULT PASS（5 个 tgz 逐个 SHA256、asar、ASR 三件；`version-sha` 仍为既有 deferred 项）。
+- 冷装（rc.8 实例原地升级）：`setup.ps1` 退出码 0；五插件 aimem 0.1.30 / meeting 0.3.0 / data-expert 0.1.9 / ds-privacy 0.1.1 / **playwrightme 0.1.10**；四个 `client.js` 全部 HTTP 200；`VERSION.json` 的 `packageVersion` 与 `releaseAsset` 与包内一致，`asarSha256` 与 rc.8 相同（本版只换插件 tgz）。
+- 「浏览器连接 → 测试连接」：`POST /api/playwrightme/check → 200`，面板显示「连接通过。业务系统登录状态需另行确认。」；MCP 侧 `browser_tabs`、`browser_navigate(http…)` 均放行（前者读类无需确认，后者证明 owner 判定与工具守卫都通过）。非 `http(s)` 目标的 `browser_navigate` 仍要求逐次确认，属设计内行为。
+- 未覆盖：真实业务系统登录态；数据专家 G1–G5、会议 ASR/纪要、隐私脱敏未在 rc.9 重跑（app.asar 与其余四个 tgz 均未变）。
