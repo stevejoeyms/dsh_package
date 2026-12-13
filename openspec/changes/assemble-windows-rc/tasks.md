@@ -7,4 +7,5 @@
 ## 2. 验收
 - [x] 2.1 AC-03 整理 README、构建目录和 Windows E2E 步骤
 - [x] 2.2 AC-03 生成 ZIP，检查正反例，记录 verification.md
-- [ ] 2.3 AC-02 / AC-04 在全新 Windows x64 完成真实安装和桌面 E2E（后续实机验收）
+- [ ] 2.3 AC-02 / AC-04 在全新 Windows x64 完成L2/L3、真实安装和桌面 E2E（后续实机验收）
+- [x] 2.4 AC-05 审核 Windows 手册，验证候选包、失败路径与回执，Windows 专属步骤并入 2.3

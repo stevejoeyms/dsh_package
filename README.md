@@ -46,6 +46,16 @@ DSH-Portable/
 
 同一时间运行一个桌面实例。日常通过 `start-dsh.cmd` 启动，以加载随包的 Privacy Python 和浏览器运行时。个人测试版 1.0.x 在包内 `home` 下的独立对话需保留原目录查看。
 
+## Windows 回归测试
+
+RC2 压缩包约 683 MiB，其中约 159 MiB 是离线语音转写模型、程序和词表。测试脚本随源码提供。把 ZIP 与 SHA256SUMS.txt 放到仓库的 `payload/`，在仓库根目录运行以下命令，可在解压前核验版本、摘要、五个插件和离线资产。
+
+```powershell
+pwsh -NoProfile -File scripts/e2e/run-gates.ps1 -Only L4 -Strict -Receipt payload/zip-check.json
+```
+
+[Windows 回归手册](https://github.com/stevejoeyms/dsh_package/blob/main/docs/E2E-PLAYBOOK.md) 说明如何跑 AIMem 源码、MCP 和本地向量模型测试。自动检查通过后，仍需按 [实机清单](docs/E2E.md) 验证旧对话续接、会议录音、Outlook、浏览器授权和隐私保护。
+
 ## 维护与验收
 
 仓库内 `sources.json` 锁定输入，`portable/` 保存启动和安装模板，`scripts/` 负责组装与校验，`openspec/` 记录需求和验证。构建缓存放在 `.tmp/`，交付文件位于 `payload/`。

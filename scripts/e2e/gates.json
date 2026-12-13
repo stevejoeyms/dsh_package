@@ -1,0 +1,62 @@
+{
+  "schema": 2,
+  "gates": [
+    {
+      "id": "F0-clean-tree",
+      "layer": "F0",
+      "why": "AIMem clean tree at pinned commit",
+      "optIn": false
+    },
+    {
+      "id": "F1-version-agree",
+      "layer": "F0",
+      "why": "AIMem source, manifest and release versions agree",
+      "optIn": false
+    },
+    {
+      "id": "L1-node-tests",
+      "layer": "L1",
+      "why": "panel rendering, admin RPC, model bridge and preference injection behave",
+      "optIn": false
+    },
+    {
+      "id": "L1p-core-unittest",
+      "layer": "L1",
+      "why": "ledger, extraction, graph and projection logic still hold",
+      "optIn": false
+    },
+    {
+      "id": "L1-plugin-unittest",
+      "layer": "L1",
+      "why": "AIMem onboarding, mail scope and runtime policies",
+      "optIn": false
+    },
+    {
+      "id": "L2-mcp-contract",
+      "layer": "L2",
+      "why": "the packaged runtime answers MCP initialize/tools/list/status with the required tool set",
+      "optIn": true
+    },
+    {
+      "id": "L3-packaged-e2e",
+      "layer": "L3",
+      "why": "the release tgz runs the full sync path end to end with citations and BGE",
+      "optIn": true
+    },
+    {
+      "id": "L4-release-zip",
+      "layer": "L4",
+      "why": "Pinned ZIP, five plugin hashes, ASR, desktop profile and checksums",
+      "optIn": true
+    },
+    {
+      "id": "L5-gui-panel",
+      "layer": "L5",
+      "why": "the panel is visible in a real host, the digest buttons fill a draft and never submit",
+      "manual": true,
+      "steps": [
+        "Follow docs/E2E.md on Windows. Verify both memory buttons fill drafts without sending."
+      ]
+    }
+  ]
+}

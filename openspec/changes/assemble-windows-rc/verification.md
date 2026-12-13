@@ -2,10 +2,17 @@
 
 2026-12-13，在 rc.1 基础上更新 AIMem 和交付文档。旧包已移出 payload。
 
-- AC-01 远端 main 重新核对。四个未变的上游提交与锁文件一致，AIMem 基于远端 533fbd4 加上本地 main 的 177d9a3，版本 0.1.29。该提交尚未推送，异机重建需要先取得此提交。五个插件从 git archive 重建，除 AIMem 外四项 tgz 摘要与 rc.1 一致。见 .tmp/build-rc2.log。
+- AC-01 远端 main 重新核对。四个未变的上游提交与锁文件一致，AIMem 基于远端 533fbd4 加上本地 main 的 177d9a3，版本 0.1.29。已推送并核对远端 main 为 177d9a3。五个插件从 git archive 重建，除 AIMem 外四项 tgz 摘要与 rc.1 一致。见 .tmp/build-rc2.log。
 - AC-02 / AC-04 以实际 setup.ps1、PowerShell 7 和本机同版 DSH CLI 在含中文和空格的隔离目录模拟安装 rc.1、升级 rc.2、再装 rc.2。三个阶段均通过，AIMem 0.1.28 替换为 0.1.29，五个依赖、七个 bundles，原会话标记、用户配置和浏览器配置保持不变。Windows 可执行入口由 macOS 脚本代理。见 .tmp/upgrade-rc2.log。
 - AC-03 PowerShell ZIP 验证 RESULT PASS。归档 716490182 字节，8278 文件，最长路径 188 字符。另用 Python 检查全量 CRC、SHA-256、单根目录、大小写冲突、五个插件摘要、无旧 ZIP、AIMem 新模块和模型，对照本地源码逐字节核对关键文件。见 .tmp/zip-rc2.log、SHA256SUMS.txt。
 - Windows 真实桌面、经典 Outlook、BGE 与全部插件联调仍待实机。已补充 docs/E2E.md。以下为前次验收，按当时版本解读。
+
+## AC-05 回归入口 · 2026-12-13
+
+- 合入 e2e-playbook 5f7a520，保留 1.0.x 实测基线。用固定命令替换脚本文本插值。禁止整层豁免。旧版 e2e_release.py 对建库时机、未授权邮件和工具可用性的假设已过期。L3 独立调用候选 tgz 的真实 MCP，关闭被动和空闲同步，核对忙时回执、邮件跳过和对话入库。
+- macOS arm64、PowerShell 7.7.1 执行 scripts/e2e/run-gates.ps1 -Only F0,L1,L4,L5 -Strict，指定本机 Python 3.13 环境和 Node，6 PASS、1 MANUAL。Node 29 通过、1 跳过，Python 核心 231 中 1 跳过（隔离环境缺 xlsxwriter），插件 53 通过。真实 RC2 ZIP 和配套摘要通过。见 .tmp/gates.json。
+- scripts/e2e/test-gates.ps1 八个反例通过，覆盖无效选择、空选择、纯人工、错误 tgz、错误 ZIP、冲突版本和无效源码目录。单选 L2,L3 在 Mac 正确退出 1。用 L3 的 v4 合成样本直接运行 AIMem scheduler.sync，显式关闭 Outlook 后首次 2 条、追加 1 条、重放跳过，SQLite 中原文各一份。首次临时实验未关闭邮件，因 macOS 无 pythoncom 中止。
+- 当前只更新仓库测试和说明，未改交付 ZIP。Windows 上的 DLL 清理、随包 Python 与 Node、真实 MCP 及 512 维 BGE、桌面交互待任务 2.3。独立手册不代表实机已签收。
 
 # 1.1.0-rc.1 验收记录
 

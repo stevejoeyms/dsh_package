@@ -1,5 +1,7 @@
 # 整体打包方法论：从源码到可分发 ZIP
 
+> 本文仅供 1.0.x 回溯。当前版本请看 [构建说明](BUILD.md) 和 [Windows 回归手册](E2E-PLAYBOOK.md)。
+
 记录时间：2026-12-11。适用：Windows x64 上的 DSH-Portable 整包发布（DSH Desktop 0.2.2-rc.5 + 四个插件）。
 
 这份文档不复述逐插件步骤（那是 [BUILD.md](BUILD.md)），也不复述历史决策（那是 [PLAYBOOK.md](PLAYBOOK.md)）。它只回答一个问题：**每次要把「最新代码」变成「用户能下载的 ZIP」时，哪些动作是必须的、哪些顺序不能错、怎么证明做对了。**
@@ -112,4 +114,5 @@ pwsh -File scripts/verify-package.ps1 -ZipPath 'C:\dshpkg\DSH-Portable-1.0.6-win
 - [BUILD.md](BUILD.md)：逐插件的构建细节（allowlist、依赖、BGE 资产、asar 补丁）。
 - [PLAYBOOK.md](PLAYBOOK.md)：决策记录、历史踩坑、测试矩阵、各版本经验。
 - [TEST-REPORT.md](TEST-REPORT.md)：每次发布的实测结果与未覆盖项。
+- [E2E-PLAYBOOK.md](E2E-PLAYBOOK.md)：验证分层、可执行 gate 契约（`scripts/e2e/`）、GUI 与悬浮窗做法、环境坑，以及候选包验收步骤。
 - [aimem-0.1.26-review/REVIEW-BRIEF.md](aimem-0.1.26-review/REVIEW-BRIEF.md)§11：以 aimem 为例的完整落地路径（0.1.27 → 1.0.7）。
