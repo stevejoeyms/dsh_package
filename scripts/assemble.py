@@ -88,8 +88,9 @@ def aimem_assets(base, assets):
 def plugins(work, payload):
     out = payload / "plugins"
     out.mkdir()
+    npm_cmd = [os.environ["NODE_EXE"], os.environ["NPM_CLI"]] if os.environ.get("NPM_CLI") else ["npm"]
     for source in ["ds_plugin/package", "ds_privacy", "ds_playwright/playwrightme-connection/plugin"]:
-        run("npm", "pack", "--offline", "--ignore-scripts", "--cache", work / "npm-cache", "--pack-destination", out,
+        run(*npm_cmd, "pack", "--offline", "--ignore-scripts", "--cache", work / "npm-cache", "--pack-destination", out,
             cwd=work / source)
     run(sys.executable, work / "ds_analysis/scripts/build_plugin_package.py", "--out-dir", out)
     run(sys.executable, work / "ds_aimem/dsh-plugin/build_release.py", "--out-dir", out)
@@ -103,6 +104,12 @@ def plugins(work, payload):
                 entry = meta.get("exports", {}).get(key)
                 if entry:
                     archive.getmember("package/" + entry.removeprefix("./"))
+            if meta.get("dsh", {}).get("client"):
+                # The app requests <pkg>/client.js and serves it as a classic script;
+                # a client entry under any other name ships a bundle that never loads.
+                archive.getmember("package/client.js")
+                if meta.get("exports", {}).get("./client") != "./client.js":
+                    raise ValueError(f"{meta['name']}: exports['./client'] must be ./client.js")
             versions[meta["name"]] = meta["version"]
             artifacts[path.name] = digest(path).hex()
     expected = {"dsh-meeting-workspace", "@local/data-expert", "@local/aimem-memory",

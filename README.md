@@ -2,7 +2,17 @@
 
 让团队从一次会议继续做分析、查业务系统、回溯决策，并在向外分享资料前处理个人信息。**使用原版 DSH 的同事可沿用原有对话。** 一个 ZIP 带齐 DeepSeek Harness Desktop、五个插件、九个技能和两套本地模型。
 
-**1.1.0-rc.2 是 Windows 验收候选包**，内置 DSH 0.3.0-rc.1。使用候选 ZIP 和配套 SHA256SUMS.txt 测试。GitHub [Latest](https://github.com/stevejoeyms/dsh_package/releases/latest) 和默认在线安装器指向已发布版本。
+**1.1.0-rc.4 是 Windows 验收候选包**，内置 DSH 0.3.0-rc.1。使用候选 ZIP 和配套 SHA256SUMS.txt 测试。GitHub [Latest](https://github.com/stevejoeyms/dsh_package/releases/latest) 和默认在线安装器指向已发布版本。
+
+## 1.1.0-rc.4 修复
+
+- 从 rc.2 这类「插件曾以本地目录链接装过」的配置升级时，`setup.ps1` 现在会把两处 pnpm 锁（`pnpm-lock.yaml` 和 `node_modules/.pnpm/lock.yaml`）一起清掉。rc.3 只删了第一处，pnpm 会从第二处把 `link:` 原样还原，会议助手停在 0.2.8，安装最后以「插件版本不符」失败。
+
+## 1.1.0-rc.3 修复
+
+- 三个插件的浏览器端入口改到包根 `client.js`（原来分别在 `client.cjs` / `lib/client.js`，运行时取不到，导致 `@` 菜单里看不到 Privacy 与 AIMem 的指令）。
+- `setup.ps1` 安装前会识别残留的 `link:` 安装并清理，装完再核对五个插件版本。
+- `engines.dsh` 去掉 `<0.3.0` 的上界；数据专家的独立复核失败时会回传失败原因。
 
 ## 第一次使用
 
@@ -11,8 +21,8 @@
 3. 双击 `start-dsh.cmd`。需要模型时，按桌面端提示登录或配置服务。首次测试见 [Windows E2E](docs/E2E.md)。
 
 ```powershell
-Get-FileHash .\DSH-Portable-1.1.0-rc.2-win-x64.zip -Algorithm SHA256
-tar.exe -xf .\DSH-Portable-1.1.0-rc.2-win-x64.zip
+Get-FileHash .\DSH-Portable-1.1.0-rc.4-win-x64.zip -Algorithm SHA256
+tar.exe -xf .\DSH-Portable-1.1.0-rc.4-win-x64.zip
 ```
 
 ## 五个工作场景
@@ -20,10 +30,10 @@ tar.exe -xf .\DSH-Portable-1.1.0-rc.2-win-x64.zip
 | 插件 | 版本 | 使用场景 |
 | --- | --- | --- |
 | [会议助手](https://github.com/stevejoeyms/ds_plugin) | 0.3.0 | 采集麦克风与系统声音，本机转写访谈，经授权整理纪要和待办 |
-| [AIMem](https://github.com/stevejoeyms/ds_aimem) | 0.1.29 | 记住偏好，从过去的对话找回决策、原因和原文出处 |
-| [Analysis](https://github.com/stevejoeyms/ds_analysis) | 0.1.4 | 核对报表、分析异常，交付前复核原题、计算证据和结论 |
-| [Playwright](https://github.com/stevejoeyms/ds_playwright) | 0.1.8 | 连接已登录的 Edge 或 Chrome，查询网页数据库、核验业务流程、测试表单 |
-| [Privacy](https://github.com/stevejoeyms/ds_privacy) | 0.1.0 | 用 @Privacy 导出脱敏副本，或通过受保护模型路由替换请求里的个人信息 |
+| [AIMem](https://github.com/stevejoeyms/ds_aimem) | 0.1.30 | 记住偏好，从过去的对话找回决策、原因和原文出处 |
+| [Analysis](https://github.com/stevejoeyms/ds_analysis) | 0.1.5 | 核对报表、分析异常，交付前复核原题、计算证据和结论 |
+| [Playwright](https://github.com/stevejoeyms/ds_playwright) | 0.1.9 | 连接已登录的 Edge 或 Chrome，查询网页数据库、核验业务流程、测试表单 |
+| [Privacy](https://github.com/stevejoeyms/ds_privacy) | 0.1.1 | 用 @Privacy 导出脱敏副本，或通过受保护模型路由替换请求里的个人信息 |
 
 浏览器连接需要在对应浏览器配置扩展并保存 Token。操作会作用于真实业务系统，写入时核对站点和授权范围。会议录制会采集系统播放的声音。
 

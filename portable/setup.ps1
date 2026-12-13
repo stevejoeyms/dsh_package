@@ -58,6 +58,61 @@ if (-not (Test-Path -LiteralPath (Join-Path $ProfileDir 'package.json'))) {
   Write-Host '[setup] initialized a clean desktop profile'
 }
 
+# A profile that was previously used for development can carry a pnpm lock that
+# pins a bundled plugin to a local link: directory. pnpm then keeps that link and
+# never installs the packaged tarball, so the app silently runs an old version.
+# Two places remember that link: the profile lock and the virtual-store lock under
+# node_modules\.pnpm; deleting only the first one lets pnpm resurrect the link from
+# the second, so both are dropped together. Detect the drift up front and force a
+# clean install for the affected plugins.
+$lockPath = Join-Path $ProfileDir 'pnpm-lock.yaml'
+$drift = New-Object System.Collections.ArrayList
+$linked = $false
+foreach ($entry in $manifest.plugins.PSObject.Properties) {
+  $installed = Join-Path (Join-Path $ProfileDir 'node_modules') $entry.Name
+  if (-not (Test-Path -LiteralPath $installed)) { continue }
+  $item = Get-Item -LiteralPath $installed -Force
+  if ($item.LinkType) {
+    $linked = $true
+    [void]$drift.Add(($entry.Name + ' is a ' + $item.LinkType + ' -> ' + ($item.Target -join ',')))
+    continue
+  }
+  $manifestFile = Join-Path $installed 'package.json'
+  if (-not (Test-Path -LiteralPath $manifestFile)) {
+    [void]$drift.Add(($entry.Name + ' has no readable package.json'))
+    continue
+  }
+  $current = ([IO.File]::ReadAllText($manifestFile, [Text.Encoding]::UTF8) | ConvertFrom-Json).version
+  if ($current -ne $entry.Value) {
+    [void]$drift.Add(($entry.Name + ' ' + $current + ' -> ' + $entry.Value))
+  }
+}
+if ($drift.Count -gt 0) {
+  Write-Host '[setup] repairing a stale plugin install:'
+  foreach ($line in $drift) { Write-Host ('[setup]   ' + $line) }
+  foreach ($entry in $manifest.plugins.PSObject.Properties) {
+    $installed = Join-Path (Join-Path $ProfileDir 'node_modules') $entry.Name
+    if (Test-Path -LiteralPath $installed) {
+      Remove-Item -LiteralPath $installed -Recurse -Force
+    }
+  }
+  $modulesDir = Join-Path $ProfileDir 'node_modules'
+  $pnpmLock = Join-Path (Join-Path $modulesDir '.pnpm') 'lock.yaml'
+  $workspaceState = Join-Path $modulesDir '.pnpm-workspace-state-v1.json'
+  $modulesState = Join-Path $modulesDir '.modules.yaml'
+  if (-not $linked) {
+    foreach ($candidate in @($lockPath, $pnpmLock)) {
+      if ((Test-Path -LiteralPath $candidate) -and ((Get-Content -LiteralPath $candidate -Raw) -match 'version:\s*link:')) { $linked = $true }
+    }
+  }
+  if ($linked) {
+    foreach ($stale in @($lockPath, $pnpmLock, $modulesState, $workspaceState)) {
+      if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Force }
+    }
+    Write-Host '[setup]   dropped both pnpm locks and the modules state so links cannot win over packaged tarballs'
+  }
+}
+
 $env:DSH_HOME = $HomeDir
 $env:DSH_PROFILE = 'desktop'
 
@@ -74,6 +129,20 @@ try {
   }
 } finally {
   Pop-Location
+}
+
+$mismatch = New-Object System.Collections.ArrayList
+foreach ($entry in $manifest.plugins.PSObject.Properties) {
+  $manifestFile = Join-Path (Join-Path (Join-Path $ProfileDir 'node_modules') $entry.Name) 'package.json'
+  if (-not (Test-Path -LiteralPath $manifestFile)) {
+    [void]$mismatch.Add($entry.Name + ' missing')
+    continue
+  }
+  $current = ([IO.File]::ReadAllText($manifestFile, [Text.Encoding]::UTF8) | ConvertFrom-Json).version
+  if ($current -ne $entry.Value) { [void]$mismatch.Add($entry.Name + ' ' + $current + ' (expected ' + $entry.Value + ')') }
+}
+if ($mismatch.Count -gt 0) {
+  Stop-Setup ('Installed plugin versions do not match the package: ' + ($mismatch -join '; '))
 }
 
 $meeting = Join-Path $HomeDir 'meeting-workspace-v2\desktop'
