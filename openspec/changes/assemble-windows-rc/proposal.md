@@ -1,0 +1,18 @@
+# Proposal
+
+## Why
+团队要在全新 Windows 上复测同一份集成包。原版固定四个旧插件和旧宿主偏移，容易混入旧逻辑。
+
+## What Changes
+从五个 main 固定构建快照，集成官方 Windows 宿主、离线组件、可验证清单和实机交接说明。本次交付候选 ZIP，稳定版发布和 Windows 实测另行安排。
+
+## Capabilities
+### New Capabilities
+- `windows-portable` 便携部署与验证
+### Modified Capabilities
+无。
+
+## Impact
+涉及构建脚本、安装模板、README 和测试文档。保留现有稳定版下载入口。
+
+沿用同事已在使用的官方默认身份和会话目录。旧独立测试版的数据迁移不在范围内。

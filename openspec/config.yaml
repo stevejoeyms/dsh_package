@@ -1,0 +1,27 @@
+schema: spec-driven
+
+context: |
+  Language: zh-CN
+  All artifacts must be written in zh-CN.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+rules:
+  proposal:
+    - State user outcome, scope, non-goals and unresolved assumptions.
+  specs:
+    - Give important scenarios stable AC IDs and observable response/side-effect expectations.
+    - Resolve ambiguous limits, invalid inputs, actor/state conditions and failure behavior relevant to the feature.
+  design:
+    - Refer to existing engineering and architecture conventions; document material alternatives and trade-offs.
+    - Specify changed dependency boundaries, data invariants and failure/recovery behavior when relevant.
+  tasks:
+    - Map important acceptance IDs to real project verification tasks, including relevant boundary and failure cases.
+    - Record actual final-code test results and unresolved verification in verification.md before claiming completion.
+operations:
+  apply:
+    guidance:
+      - Follow existing project engineering conventions and use its actual check commands.
+      - Keep specs, design and tasks aligned as behavior changes; don't duplicate task trackers.
+  archive:
+    guidance:
+      - Check acceptance evidence and final spec consistency; structure validation alone is not behavioral verification.

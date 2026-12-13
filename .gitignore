@@ -4,3 +4,5 @@ payload/
 .tmp/
 node_modules/
 setup.log
+.agents/skills/openspec-*/
+.agents/skills/.openspec-target

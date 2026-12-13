@@ -38,8 +38,8 @@ try {
   $fail += Check 'app.asar' ($names -contains ($root + '/app/resources/app.asar')) 'app/resources/app.asar'
 
   $tgz = @($names | Where-Object { $_ -like ($root + '/plugins/*.tgz') })
-  $fail += Check 'plugin-count' ($tgz.Count -eq 4) ('tgz=' + $tgz.Count)
-  foreach ($family in @('meeting', 'data-expert', 'aimem', 'playwright')) {
+  $fail += Check 'plugin-count' ($tgz.Count -eq 5) ('tgz=' + $tgz.Count)
+  foreach ($family in @('meeting', 'data-expert', 'aimem', 'playwright', 'privacy')) {
     $hit = @($tgz | Where-Object { $_ -like ('*' + $family + '*') })
     $fail += Check ('plugin-' + $family) ($hit.Count -eq 1) (($hit | ForEach-Object { Split-Path -Leaf $_ }) -join ',')
   }
@@ -60,9 +60,33 @@ try {
   $asset = [string]$versionJson.releaseAsset
   if ($asset -ne '') { $fail += Check 'version-asset' ($asset -eq (Split-Path -Leaf $ZipPath)) ('releaseAsset=' + $asset) }
 
+  $startup = Read-Entry $zip ($root + '/start-dsh.cmd')
+  $fail += Check 'desktop-home' ($startup.Contains('%USERPROFILE%\.dsh') -and !$startup.Contains('%ROOT%home')) 'default desktop profile'
+  $asar = $zip.GetEntry($root + '/app/resources/app.asar').Open()
+  $hasher = [Security.Cryptography.SHA256]::Create()
+  try { $asarHash = [BitConverter]::ToString($hasher.ComputeHash($asar)).Replace('-', '') }
+  finally { $asar.Dispose(); $hasher.Dispose() }
+  $fail += Check 'desktop-asar' ($asarHash -eq $versionJson.asarSha256) $asarHash
   $setupText = Read-Entry $zip ($root + '/setup.ps1')
-  $refs = @($tgz | Where-Object { $setupText.Contains((Split-Path -Leaf $_)) })
-  $fail += Check 'setup-refs-all' ($refs.Count -eq $tgz.Count) ('refs=' + $refs.Count + '/' + $tgz.Count)
+  $fail += Check 'setup-manifest' ($setupText.Contains('$manifest.artifacts')) 'manifest-driven'
+  $artifacts = @($versionJson.artifacts.PSObject.Properties)
+  $fail += Check 'artifact-count' ($artifacts.Count -eq 5) ('declared=' + $artifacts.Count)
+  foreach ($entry in $artifacts) {
+    $member = $zip.GetEntry($root + '/plugins/' + $entry.Name)
+    if ($null -eq $member) { throw ('Missing ' + $entry.Name) }
+    $hashAlgorithm = [Security.Cryptography.SHA256]::Create()
+    $stream = $member.Open()
+    try { $sha256 = [BitConverter]::ToString($hashAlgorithm.ComputeHash($stream)).Replace('-', '') }
+    finally { $stream.Dispose(); $hashAlgorithm.Dispose() }
+    $fail += Check 'plugin-sha256' ($entry.Value -eq $sha256) $entry.Name
+  }
+  $id = (Read-Entry $zip ($root + '/template/local-asr/current')).Trim()
+  $fail += Check 'asr-id' ($id -match '^[0-9a-f]{64}$') $id
+  foreach ($file in 'tokens.txt','model.int8.onnx','sherpa-onnx-offline.exe') {
+    $fail += Check 'asr-file' ($names -contains "$root/template/local-asr/versions/$id/$file") $file
+  }
+  $local = @($names | Where-Object { $_ -match '^[^/]+/(home/|userdata/|setup\.log$)' })
+  $fail += Check 'clean-profile' ($local.Count -eq 0) ('local files=' + $local.Count)
 
   $zipBytes = (Get-Item -LiteralPath $ZipPath).Length
   $rawBytes = ($entries | Measure-Object -Property Length -Sum).Sum
@@ -84,10 +108,10 @@ try {
   if (Test-Path -LiteralPath $SumsFile) {
     $line = @(Get-Content -LiteralPath $SumsFile | Where-Object { $_ -like ('*' + (Split-Path -Leaf $ZipPath)) })
     $ok = $false
-    if ($line.Count -ge 1) { $ok = (((($line[0].Trim()) -split '\s+')[0]).ToUpper() -eq $sha) }
+    if ($line.Count -eq 1) { $ok = (((($line[0].Trim()) -split '\s+')[0]).ToUpper() -eq $sha) }
     $fail += Check 'sha256sums' $ok ('file=' + (Split-Path -Leaf $SumsFile))
   } else {
-    Write-Output ('INFO  sha256sums         not found: ' + $SumsFile)
+    throw ('Missing SHA256SUMS: ' + $SumsFile)
   }
 }
 finally { $zip.Dispose() }

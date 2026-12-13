@@ -2,38 +2,45 @@
 param(
   [Parameter(Mandatory = $true)][string]$PayloadDir,
   [string]$OutputZip = '',
-  [string]$Version = '1.0.6'
+  [string]$Version = ''
 )
 $ErrorActionPreference = 'Stop'
 $PayloadDir = (Resolve-Path -LiteralPath $PayloadDir).Path
-if ([string]::IsNullOrWhiteSpace($OutputZip)) {
-  $OutputZip = Join-Path (Split-Path -Parent $PayloadDir) ('DSH-Portable-' + $Version + '-win-x64.zip')
-}
+$manifest = Get-Content -Raw -LiteralPath (Join-Path $PayloadDir 'VERSION.json') | ConvertFrom-Json
+if ($Version -and $Version -ne $manifest.packageVersion) { throw 'Version mismatch' }
+if (!$OutputZip) { $OutputZip = Join-Path (Split-Path -Parent $PayloadDir) $manifest.releaseAsset }
+$OutputZip = [IO.Path]::GetFullPath($OutputZip)
+if ((Split-Path -Leaf $OutputZip) -ne $manifest.releaseAsset) { throw 'Unexpected asset name' }
 $required = @(
-  'app\DeepSeek Harness.exe',
-  'app\resources\app.asar',
-  'plugins\dsh-meeting-workspace-0.2.8.tgz',
-  'plugins\local-data-expert-0.1.2.tgz',
-  'plugins\local-aimem-memory-0.1.26.tgz',
-  'plugins\local-playwrightme-connection-0.1.6.tgz',
-  'runtime\playwright\node\node.exe',
-  'template\profile\package.json',
-  'setup.ps1',
-  'start-dsh.cmd'
+  'app/DeepSeek Harness.exe', 'app/resources/app.asar', 'template/profile/package.json',
+  'runtime/playwright/node/node.exe', 'runtime/playwright/vendor/node_modules/@playwright/mcp/cli.js',
+  'setup.ps1', 'setup.cmd', 'start-dsh.cmd', 'template/local-asr/current', 'verify-package.ps1', 'docs/E2E.md'
 )
 foreach ($item in $required) {
-  if (-not (Test-Path -LiteralPath (Join-Path $PayloadDir $item))) { throw ('Missing payload file: ' + $item) }
+  if (!(Test-Path -LiteralPath (Join-Path $PayloadDir $item))) { throw "Missing $item" }
 }
-if (Test-Path -LiteralPath $OutputZip) { Remove-Item -LiteralPath $OutputZip -Force }
+$entries = @($manifest.artifacts.PSObject.Properties)
+$packages = @(Get-ChildItem -LiteralPath (Join-Path $PayloadDir 'plugins') -Filter '*.tgz')
+if ($entries.Count -ne 5 -or $packages.Count -ne 5) { throw 'Expected five plugin archives' }
+foreach ($entry in $entries) {
+  $file = Join-Path $PayloadDir ('plugins/' + $entry.Name)
+  if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $entry.Value) { throw "Invalid $file" }
+}
+foreach ($dir in 'home','userdata','setup.log') {
+  if (Test-Path -LiteralPath (Join-Path $PayloadDir $dir)) { throw "Unexpected local state: $dir" }
+}
 $parent = Split-Path -Parent $OutputZip
-$name = Split-Path -Leaf $PayloadDir
-Push-Location -LiteralPath $parent
-try {
-  & tar.exe -a -cf $OutputZip $name
-  if ($LASTEXITCODE -ne 0) { throw 'tar.exe failed to create the ZIP.' }
-} finally { Pop-Location }
-$hash = (Get-FileHash -LiteralPath $OutputZip -Algorithm SHA256).Hash
+$temp = Join-Path $parent (([guid]::NewGuid()).ToString() + '.zip')
 $sumFile = Join-Path $parent 'SHA256SUMS.txt'
-($hash + '  ' + (Split-Path -Leaf $OutputZip)) | Set-Content -LiteralPath $sumFile -Encoding ASCII
-Write-Host ('Created ' + $OutputZip)
-Write-Host ('SHA256 ' + $hash)
+$env:COPYFILE_DISABLE = '1'
+try {
+  & tar -a -cf $temp -C (Split-Path -Parent $PayloadDir) (Split-Path -Leaf $PayloadDir)
+  if ($LASTEXITCODE -ne 0) { throw 'ZIP creation failed' }
+  $hash = (Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash
+  Move-Item -LiteralPath $temp -Destination $OutputZip -Force
+  ($hash + '  ' + $manifest.releaseAsset) | Set-Content -LiteralPath $sumFile -Encoding ASCII
+} finally {
+  if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp }
+}
+& (Join-Path $PSScriptRoot 'verify-package.ps1') -ZipPath $OutputZip -ExpectedVersion $manifest.packageVersion
+if ($LASTEXITCODE -ne 0) { throw 'ZIP verification failed' }
