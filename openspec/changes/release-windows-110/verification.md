@@ -7,4 +7,4 @@
 - mac-upgrade.py 使用隔离 macOS DSH CLI，rc.13 安装、升级、重装和外部开发链接检查四轮通过，保留合成会话与配置。Electron 输出 task_name_for_pid 警告但退出码为 0。
 - Outlook 使用模拟 COM 验证连续选择、拒绝、取消及自动续跑。未完成 Windows 原生 Outlook、桌面面板、实际 BGE、录音和浏览器实机验证。操作见 docs/E2E.md。
 ## AC-03
-本地 ZIP 和摘要已核对。正式发布后补记 GitHub Latest 及资产校验。
+GitHub v1.1.0 指向 3fe2c52427d0886ddece983e5def0d37fcfdb0bc。正式发布前逐一核对 ZIP 和 SHA256SUMS.txt 远端摘要。发布后默认安装器使用的 releases/latest 返回 v1.1.0，draft 和 prerelease 均为 false，两个资产为 uploaded，下载地址与 README 一致。未实际运行 Windows 在线安装器。
