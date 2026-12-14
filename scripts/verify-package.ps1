@@ -52,6 +52,12 @@ try {
   } else {
     Write-Output ('INFO  version-json        packageVersion=' + $pkgVersion)
   }
+  $ext = "$root/extensions/playwright"
+  $browser = (Read-Entry $zip "$ext/manifest.json") | ConvertFrom-Json
+  $fail += Check 'extension-version' ($browser.manifest_version -eq 3 -and $browser.version -eq $versionJson.playwrightExtension.version) $browser.version
+  foreach ($file in 'LICENSE','lib/background.mjs','connect.html','status.html','lib/ui/connect.js','lib/ui/status.js') {
+    $fail += Check 'extension-file' ($names -contains "$ext/$file") $file
+  }
   $aimemTgz = @($tgz | Where-Object { $_ -like '*aimem*' })[0]
   $aimemVersion = ''
   if ($null -ne $versionJson.plugins -and $versionJson.plugins.PSObject.Properties.Name -contains '@local/aimem-memory') {

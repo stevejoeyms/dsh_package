@@ -46,3 +46,9 @@
 #### Scenario: AC-07 无系统级 pywin32
 - **WHEN** 在 Windows x64 通过随包 Python 3.12 运行 L2/L3
 - **THEN** 隔离进程从归档解析 win32、pywintypes 及 DLL，缺失时明确失败，保留 -I -S 和现有同步断言
+
+### Requirement: 离线浏览器扩展
+便携包 SHALL 提供可手动加载的 Playwright Extension。
+#### Scenario: AC-08 离线加载
+- **WHEN** 组装 Windows ZIP
+- **THEN** 扩展摘要不符时构建失败，成功时 extensions/playwright 直接包含清单、脚本和许可，不包含用户配置或嵌套 ZIP

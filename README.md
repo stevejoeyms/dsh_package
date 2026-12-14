@@ -2,9 +2,9 @@
 
 让团队从一次会议继续做分析、查业务系统、回溯决策，并在向外分享资料前处理个人信息。**使用原版 DSH 的同事可沿用原有对话。** 一个 ZIP 带齐 DeepSeek Harness Desktop、五个插件、九个技能和两套本地模型。
 
-**当前候选版 1.1.0-rc.12**，内置 DSH 0.3.0-rc.1。使用配套 ZIP 和 SHA256SUMS.txt。原版 DSH 用户请先备份会话和设置。默认在线安装器仍指向[已发布版本](https://github.com/stevejoeyms/dsh_package/releases/latest)。
+**当前候选版 1.1.0-rc.13**，内置 DSH 0.3.0-rc.1。使用配套 ZIP 和 SHA256SUMS.txt。原版 DSH 用户请先备份会话和设置。默认在线安装器仍指向[已发布版本](https://github.com/stevejoeyms/dsh_package/releases/latest)。
 
-[下载 Windows x64](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.12/DSH-Portable-1.1.0-rc.12-win-x64.zip) · [校验文件](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.12/SHA256SUMS.txt)
+[下载 Windows x64](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.13/DSH-Portable-1.1.0-rc.13-win-x64.zip) · [校验文件](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.13/SHA256SUMS.txt)
 
 会议助手由模型判断会议内容，自动选择通用纪要、需求评审、客户访谈、项目同步或技术方案。点模板名可以换成自己的提示词重新生成，无需重新转写。复制纪要时只保留会议要点、决策、行动项和未决问题。原文和待核项留在应用内。技术会议建议先在设置里填术语表。
 
@@ -17,8 +17,8 @@ rc.12 待 Windows 实机复验。[本轮模拟会议](https://github.com/stevejo
 3. 双击 `start-dsh.cmd`。需要模型时，按桌面端提示登录或配置服务。首次测试见 [Windows E2E](docs/E2E.md)。
 
 ```powershell
-Get-FileHash .\DSH-Portable-1.1.0-rc.12-win-x64.zip -Algorithm SHA256
-tar.exe -xf .\DSH-Portable-1.1.0-rc.12-win-x64.zip
+Get-FileHash .\DSH-Portable-1.1.0-rc.13-win-x64.zip -Algorithm SHA256
+tar.exe -xf .\DSH-Portable-1.1.0-rc.13-win-x64.zip
 ```
 
 ## 五个工作场景
@@ -31,7 +31,9 @@ tar.exe -xf .\DSH-Portable-1.1.0-rc.12-win-x64.zip
 | [Playwright](https://github.com/stevejoeyms/ds_playwright) | 0.1.12 | 连接已登录的 Edge 或 Chrome，查询网页数据库、核验业务流程、测试表单 |
 | [Privacy](https://github.com/stevejoeyms/ds_privacy) | 0.1.3 | 用 @Privacy 导出脱敏副本，或通过受保护模型路由替换请求里的个人信息 |
 
-浏览器连接需要在对应浏览器配置扩展并保存 Token。操作会作用于真实业务系统，写入时核对站点和授权范围。会议录制会采集系统播放的声音。
+**首次连接浏览器**　已有可用扩展可跳过加载。按组织政策打开 `chrome://extensions` 或 `edge://extensions`，开启开发者模式，选择「加载已解压的扩展程序」，选中便携包内的 `extensions/playwright`，之后保留该目录。在扩展中复制本机 Token，到 DSH「浏览器连接」选择对应浏览器并保存。
+
+操作会作用于真实业务系统，写入时核对站点和授权范围。会议录制会采集系统播放的声音。
 
 Privacy 已配置随包 Python。使用模型前脱敏时，在启动进程的环境中注入 `DS_PRIVACY_UPSTREAM` 和 `DS_PRIVACY_API_KEY`，再选择 **Privacy · DeepSeek（文本脱敏）**。保护范围限于该路由的文本。AIMem 总结另有本地脱敏。分享文件前复核姓名、地址、订单号和自由文本。
 

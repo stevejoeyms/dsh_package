@@ -8,6 +8,7 @@
 
 ```sh
 mkdir -p .tmp
+gh release download extension-v0.5.0 -R stevejoeyms/ds_playwright -p 'playwright-extension-0.5.0.zip' -D .tmp
 for repo in ds_plugin ds_aimem ds_analysis ds_playwright ds_privacy
 do
   git clone --branch main "https://github.com/stevejoeyms/$repo.git" ".tmp/$repo"

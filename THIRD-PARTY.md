@@ -22,6 +22,7 @@ This repository and its release asset redistribute the following components.
 
 - Meeting offline assets include [sherpa-onnx v1.12.23](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.23) and the [SenseVoice int8 model and tokens](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/2365baeacb507f821a0c8120fcee3d484dba7a07). See the upstream terms for each component.
 - Python 3.12.14 and Node 24.22.3 from the DSH Desktop runtime (upstream licenses in place).
+- Playwright Extension 0.5.0 (Chrome export, Apache-2.0, see extensions/playwright/LICENSE).
 - Node.js 24.23.0 and Microsoft Playwright MCP 0.0.85 in the Playwright runtime.
 - Python packages vendored into the data-expert and aimem plugin packages; each distribution keeps its license metadata in `*.dist-info`.
 - AIMEM local BGE: llama.cpp b13099 CPU server (MIT; LLVM OpenMP under Apache-2.0 WITH LLVM-exception), BAAI/bge-small-zh-v1.5 GGUF model (MIT), and Microsoft VC++ 2015-2022 x64 runtime DLLs 14.50.35719.0 (Microsoft redistributable terms). Full provenance and hashes ship in `@local/aimem-memory/licenses/PROVENANCE.md`.

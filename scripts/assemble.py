@@ -127,6 +127,21 @@ def plugins(work, payload):
     return versions, artifacts
 
 
+def stage_extension(payload):
+    spec = LOCK["playwrightExtension"]
+    folder = "playwright-extension-" + spec["version"]
+    source = INPUT / (folder + ".zip")
+    if digest(source).hex() != spec["sha256"]:
+        raise ValueError("Playwright extension checksum mismatch")
+    target = payload / "extensions/playwright"
+    with zipfile.ZipFile(source) as archive:
+        archive.extractall(target.parent)
+    (target.parent / folder).rename(target)
+    manifest = json.loads((target / "manifest.json").read_bytes())
+    if manifest["version"] != spec["version"] or manifest["manifest_version"] != 3:
+        raise ValueError("Unexpected Playwright extension version")
+
+
 def build(work):
     if digest(BASE).hex() != LOCK["baseSha256"]:
         raise ValueError("Base release checksum mismatch")
@@ -137,6 +152,7 @@ def build(work):
     shutil.copytree(ROOT / "portable", payload)
     for script in payload.glob("*.cmd"):
         script.write_text(script.read_text(), newline="\r\n")
+    stage_extension(payload)
     app = payload / "app"
     run(os.environ.get("SEVEN_ZIP", "7z"), "x", DESKTOP, f"-o{app}", "-y")
     (app / "resources/app-update.yml").unlink(missing_ok=True)
@@ -147,7 +163,7 @@ def build(work):
         stage_runtime(base, work, payload)
         aimem_assets(base, work / "ds_aimem/dsh-plugin/build-assets")
     versions, artifacts = plugins(work, payload)
-    manifest = {key: LOCK[key] for key in ("packageVersion", "dshVersion", "sources")}
+    manifest = {key: LOCK[key] for key in ("packageVersion", "dshVersion", "sources", "playwrightExtension")}
     manifest["asarSha256"] = digest(app / "resources/app.asar").hex()
     manifest.update(platform="win32-x64", plugins=versions, artifacts=artifacts,
                     releaseAsset=f"DSH-Portable-{LOCK['packageVersion']}-win-x64.zip")

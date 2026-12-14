@@ -72,3 +72,9 @@ python3.13 scripts/e2e/mac-upgrade.py .tmp/previous-rc2/DSH-Portable --pwsh .tmp
 
 ## rc.12
 AC-03/04/06：会议助手 24ab4f9，tgz 与模型端到端测试输入逐字节相同（facd06e2257fd35a619d1c475657ba4304011469f8430bf941a00ebd5036eede）。两版结果见 docs/TEST-REPORT.md。另四个归档与 rc.11 相同。mac-upgrade.py 从 rc.11 开始四步通过，test-mcp-vendor.py 正反例通过。L4 严格校验和完整 ZIP CRC 通过，8278 文件，716492198 字节，SHA256 FC409512C8E6246B3D39CE8BBA07F4378A79C3D2A70155A4EE64BB8F4D2403A3。Windows 验收仍见 2.3。
+
+## AC-08 · 1.1.0-rc.13
+- ds_playwright extension-v0.5.0 资产 uploaded，GitHub SHA-256 与 sources.json 一致。来自本机 Chrome 导出，公钥派生 ID mmlmfjhmonkocbjadbfplnigmagldckm。未验证旧版商店签名。
+- 本地将内存中的扩展 SHA-256 设为全零调用 stage_extension，抛出 checksum mismatch，目标目录为空。扩展 JS 的 node --check 通过。
+- build-package.ps1 和 run-gates.ps1 -Only L4 -Strict 通过。Python zipfile.testzip 通过，共 8294 文件，无嵌套 ZIP。对比独立 ZIP 去掉顶层目录后的路径和字节，16/16 一致。五个 tgz 摘要与 rc.12 相同。
+- Windows Chrome / Edge 加载、Token 连接及重启仍待手动验证，见 docs/E2E.md。

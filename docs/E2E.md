@@ -18,5 +18,8 @@
 9. 保存日志前清理 Token、路径中的个人信息和客户数据。记录每个未测项。候选包通过实机验收后再决定发布。
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\verify-package.ps1 -ZipPath ..\DSH-Portable-1.1.0-rc.12-win-x64.zip -ExpectedVersion 1.1.0-rc.12
+powershell -NoProfile -ExecutionPolicy Bypass -File .\verify-package.ps1 -ZipPath ..\DSH-Portable-1.1.0-rc.13-win-x64.zip -ExpectedVersion 1.1.0-rc.13
 ```
+
+## 离线扩展
+在获准的干净 Chrome 和 Edge 配置分别加载 extensions/playwright，核对 0.5.0，复制各自 Token 到浏览器连接，执行只读连接测试。重启后确认仍可连接。
