@@ -2,13 +2,13 @@
 
 让团队从一次会议继续做分析、查业务系统、回溯决策，并在向外分享资料前处理个人信息。**使用原版 DSH 的同事可沿用原有对话。** 一个 ZIP 带齐 DeepSeek Harness Desktop、五个插件、九个技能和两套本地模型。
 
-**当前候选版 1.1.0-rc.13**，内置 DSH 0.3.0-rc.1。使用配套 ZIP 和 SHA256SUMS.txt。原版 DSH 用户请先备份会话和设置。默认在线安装器仍指向[已发布版本](https://github.com/stevejoeyms/dsh_package/releases/latest)。
+**[下载 Windows x64 · 1.1.0-rc.13](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.13/DSH-Portable-1.1.0-rc.13-win-x64.zip)** · [发布说明](https://github.com/stevejoeyms/dsh_package/releases/tag/v1.1.0-rc.13) · [校验文件](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.13/SHA256SUMS.txt)
 
-[下载 Windows x64](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.13/DSH-Portable-1.1.0-rc.13-win-x64.zip) · [校验文件](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.13/SHA256SUMS.txt)
+当前候选版内置 DSH 0.3.0-rc.1 和 Playwright 浏览器扩展 0.5.0。请使用上方 ZIP，原版 DSH 用户请先备份会话和设置。GitHub 的 Latest 和默认在线安装器只提供正式版。
 
 会议助手由模型判断会议内容，自动选择通用纪要、需求评审、客户访谈、项目同步或技术方案。点模板名可以换成自己的提示词重新生成，无需重新转写。复制纪要时只保留会议要点、决策、行动项和未决问题。原文和待核项留在应用内。技术会议建议先在设置里填术语表。
 
-rc.12 待 Windows 实机复验。[本轮模拟会议](https://github.com/stevejoeyms/ds_plugin/blob/24ab4f9f7555afb33bd2ca9bffa5c44b7b6029f1/openspec/changes/model-led-minutes/verification.md) · [rc.10 Windows 实测](https://github.com/stevejoeyms/dsh_package/blob/main/docs/E2E-REPORT-2026-12-13-rc10.md)
+rc.13 待 Windows 实机复验。[本轮模拟会议](https://github.com/stevejoeyms/ds_plugin/blob/24ab4f9f7555afb33bd2ca9bffa5c44b7b6029f1/openspec/changes/model-led-minutes/verification.md) · [rc.10 Windows 实测](https://github.com/stevejoeyms/dsh_package/blob/main/docs/E2E-REPORT-2026-12-13-rc10.md)
 
 ## 第一次使用
 
@@ -47,6 +47,7 @@ DSH-Portable/
   app/          桌面程序、Python、Node 和 pnpm
   plugins/      每个插件一个 tgz
   skills/       会议、分析和浏览器技能
+  extensions/   Chrome 和 Edge 可加载的离线扩展
   runtime/      Playwright MCP 及专用 Node
   template/     初始化配置与 SenseVoice 离线资产
   docs/         Windows 验收步骤
