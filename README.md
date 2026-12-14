@@ -2,13 +2,13 @@
 
 让团队从一次会议继续做分析、查业务系统、回溯决策，并在向外分享资料前处理个人信息。**使用原版 DSH 的同事可沿用原有对话。** 一个 ZIP 带齐 DeepSeek Harness Desktop、五个插件、九个技能和两套本地模型。
 
-**[下载 Windows x64 · 1.1.0-rc.13](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.13/DSH-Portable-1.1.0-rc.13-win-x64.zip)** · [发布说明](https://github.com/stevejoeyms/dsh_package/releases/tag/v1.1.0-rc.13) · [校验文件](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0-rc.13/SHA256SUMS.txt)
+**[下载 Windows x64 · 1.1.0](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0/DSH-Portable-1.1.0-win-x64.zip)** · [发布说明](https://github.com/stevejoeyms/dsh_package/releases/tag/v1.1.0) · [校验文件](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0/SHA256SUMS.txt)
 
-当前候选版内置 DSH 0.3.0-rc.1 和 Playwright 浏览器扩展 0.5.0。请使用上方 ZIP，原版 DSH 用户请先备份会话和设置。GitHub 的 Latest 和默认在线安装器只提供正式版。
+1.1.0 正式版内置 DSH 0.3.0-rc.1 和 Playwright 浏览器扩展 0.5.0。请使用上方 ZIP，原版 DSH 用户请先备份会话和设置。GitHub 的 Latest 和默认在线安装器只提供正式版。
 
 会议助手由模型判断会议内容，自动选择通用纪要、需求评审、客户访谈、项目同步或技术方案。点模板名可以换成自己的提示词重新生成，无需重新转写。复制纪要时只保留会议要点、决策、行动项和未决问题。原文和待核项留在应用内。技术会议建议先在设置里填术语表。
 
-rc.13 待 Windows 实机复验。[本轮模拟会议](https://github.com/stevejoeyms/ds_plugin/blob/24ab4f9f7555afb33bd2ca9bffa5c44b7b6029f1/openspec/changes/model-led-minutes/verification.md) · [rc.10 Windows 实测](https://github.com/stevejoeyms/dsh_package/blob/main/docs/E2E-REPORT-2026-12-13-rc10.md)
+1.1.0 的 Outlook 连续选择及整包 Windows 实机复验待完成。[本轮模拟会议](https://github.com/stevejoeyms/ds_plugin/blob/24ab4f9f7555afb33bd2ca9bffa5c44b7b6029f1/openspec/changes/model-led-minutes/verification.md) · [rc.10 Windows 实测](https://github.com/stevejoeyms/dsh_package/blob/main/docs/E2E-REPORT-2026-12-13-rc10.md)
 
 ## 第一次使用
 
@@ -17,8 +17,8 @@ rc.13 待 Windows 实机复验。[本轮模拟会议](https://github.com/stevejo
 3. 双击 `start-dsh.cmd`。需要模型时，按桌面端提示登录或配置服务。首次测试见 [Windows E2E](docs/E2E.md)。
 
 ```powershell
-Get-FileHash .\DSH-Portable-1.1.0-rc.13-win-x64.zip -Algorithm SHA256
-tar.exe -xf .\DSH-Portable-1.1.0-rc.13-win-x64.zip
+Get-FileHash .\DSH-Portable-1.1.0-win-x64.zip -Algorithm SHA256
+tar.exe -xf .\DSH-Portable-1.1.0-win-x64.zip
 ```
 
 ## 五个工作场景
@@ -26,7 +26,7 @@ tar.exe -xf .\DSH-Portable-1.1.0-rc.13-win-x64.zip
 | 插件 | 版本 | 使用场景 |
 | --- | --- | --- |
 | [会议助手](https://github.com/stevejoeyms/ds_plugin) | 0.3.3 | 采集麦克风与系统声音，本机转写访谈，经授权整理纪要和待办 |
-| [AIMem](https://github.com/stevejoeyms/ds_aimem) | 0.1.31 | 记住偏好，从过去的对话找回决策、原因和原文出处 |
+| [AIMem](https://github.com/stevejoeyms/ds_aimem) | 0.1.34 | 记住偏好，从过去的对话找回决策、原因和原文出处 |
 | [Analysis](https://github.com/stevejoeyms/ds_analysis) | 0.1.11 | 核对报表、分析异常，交付前复核原题、计算证据和结论 |
 | [Playwright](https://github.com/stevejoeyms/ds_playwright) | 0.1.12 | 连接已登录的 Edge 或 Chrome，查询网页数据库、核验业务流程、测试表单 |
 | [Privacy](https://github.com/stevejoeyms/ds_privacy) | 0.1.3 | 用 @Privacy 导出脱敏副本，或通过受保护模型路由替换请求里的个人信息 |
@@ -37,7 +37,7 @@ tar.exe -xf .\DSH-Portable-1.1.0-rc.13-win-x64.zip
 
 Privacy 已配置随包 Python。使用模型前脱敏时，在启动进程的环境中注入 `DS_PRIVACY_UPSTREAM` 和 `DS_PRIVACY_API_KEY`，再选择 **Privacy · DeepSeek（文本脱敏）**。保护范围限于该路由的文本。AIMem 总结另有本地脱敏。分享文件前复核姓名、地址、订单号和自由文本。
 
-在「本地记忆」选择记忆范围。只检索原话无需启用模型。需要总结时先选模型，再单独告诉助手允许发送哪些来源，保存模型不会自动授权。
+在「本地记忆 → 设置记忆」选择范围。使用经典 Outlook 时，先选文件夹数量（1、3、5 或自定义 1–20 个），再逐个选择，最后统一确认。邮件会按选定范围自动分批导入，可暂停或取消，完成后不会定期收信。只检索原话无需启用模型。需要总结时先选模型，再单独告诉助手允许发送哪些来源，保存模型不会自动授权。
 
 <details><summary>目录和数据位置</summary>
 

@@ -1,6 +1,6 @@
 # Windows E2E 测试手册
 
-适用 1.1.0-rc.13、DSH Desktop 0.3.0-rc.1、五个插件。准备交付看 [构建说明](BUILD.md)，实机逐项操作看 [验收清单](E2E.md)。本页末尾单独保留 1.0.x 的实测记录。
+适用 1.1.0、DSH Desktop 0.3.0-rc.1、五个插件。准备交付看 [构建说明](BUILD.md)，实机逐项操作看 [验收清单](E2E.md)。本页末尾单独保留 1.0.x 的实测记录。
 
 ## 在 Windows 测试机上运行
 
@@ -8,7 +8,7 @@
 
 ```powershell
 $run = '.\scripts\e2e\run-gates.ps1'
-$zip = '.\payload\DSH-Portable-1.1.0-rc.13-win-x64.zip'
+$zip = '.\payload\DSH-Portable-1.1.0-win-x64.zip'
 & $run -Only L4 -Strict -Zip $zip -Receipt .\payload\zip-check.json
 if ($LASTEXITCODE -ne 0) { throw 'ZIP verification failed' }
 ```
@@ -73,4 +73,4 @@ L2/L3 请用未旁装 pywin32 的随包 Python，保持 -I -S 隔离。rc.11 的
 | L4 | `verify-package.ps1 -ZipPath <zip> -ExpectedVersion 1.0.6` | PASS | `entries=8913 zipBytes=546996201` |
 | L5 | CDP 点面板 | 1.0.4 通过；1.0.5/1.0.6 未重跑 | 截图 `work/artifacts/aimem-panel4.png` |
 
-以上为分支提供的历史观测。旧版独立 home、四插件和旧工具数不适用于本次候选包。当前进度见 [OpenSpec 验证记录](../openspec/changes/assemble-windows-rc/verification.md)。
+以上为分支提供的历史观测。旧版独立 home、四插件和旧工具数不适用于本次发布包。当前进度见 [OpenSpec 验证记录](../openspec/changes/release-windows-110/verification.md)。
