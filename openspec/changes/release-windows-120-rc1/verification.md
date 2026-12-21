@@ -19,5 +19,9 @@
   - 模拟企业 EDR 静默退出（`dsh.cmd` 返回 `ExitCode=0` 且无输出）时，`setup.ps1` 自动输出诊断并切换纯 Node Web 回退模式，在隔离 `web-home/profiles/web` 离线安装全部 6 个插件并配置 `dsh-runtimes/dsh-primary-runtime`、`local-asr`、`skills` 与 `playwrightme.json`，同时原 `~/.dsh` 保持未改动；显式 `-Web` 幂等复跑通过。
 
 ## AC-04 & Windows 待测项
-- GitHub Pre-release `v1.2.0-rc.1` 发布状态待写入（提交推送并核验资产后补录）。
+- GitHub Pre-release `v1.2.0-rc.1`（https://github.com/stevejoeyms/dsh_package/releases/tag/v1.2.0-rc.1）已发布，标签解析到 `a41fd7784710b0024e3f003adbace9f538352c01`，`draft=false`、`prerelease=true`。
+- 远端资产核对通过（均为 `uploaded` 且字节数与 SHA-256 摘要与本地实物一致，直链 HTTP 200 可达）：
+  - `DSH-Portable-1.2.0-rc.1-win-x64.zip`：`716817196` 字节，`sha256:b51eff8029b32162dc7b390d268da9d8d1008bb5530cdf0340c9e875b76fe942`
+  - `SHA256SUMS.txt`：`102` 字节，`sha256:04b88ece055e977c7cb8aa60a920674e619116bab7b66710a82f259372d6c551`
+- 发布后核对 `repos/stevejoeyms/dsh_package/releases/latest` 仍返回 `v1.1.0`（`draft=false`、`prerelease=false`），未影响同事默认在线安装。
 - **Windows 未测项（需实机按 `docs/E2E.md` 复验）**：Windows 原生桌面安装/升级、企业受管终端（SkyGuard/Bitdefender）纯 `node.exe` Web 启动后浏览器实测（含 6 插件、AIMem `/api/aimem/admin`、Privacy Guard、会议录音与 `.m4a/.webm` 转码、邮件助手、BGE 512 维、Outlook 连续选择、Playwright 离线扩展与 Windows 在线安装器）。
