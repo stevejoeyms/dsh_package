@@ -12,11 +12,12 @@ This repository and its release asset redistribute the following components.
 
 | Package | Upstream | License / note |
 | --- | --- | --- |
-| `dsh-meeting-workspace` 0.3.0 | https://github.com/stevejoeyms/ds_plugin | Source provided by its author |
-| `@local/data-expert` 0.1.4 | https://github.com/stevejoeyms/ds_analysis | Source provided by its author |
-| `@local/aimem-memory` 0.1.29 | https://github.com/stevejoeyms/ds_aimem | MIT; bundles a local BGE embedding runtime |
-| `@local/playwrightme-connection` 0.1.8 | https://github.com/stevejoeyms/ds_playwright | Upstream declares UNLICENSED |
-| `@local/ds-privacy` 0.1.0 | https://github.com/stevejoeyms/ds_privacy | Source provided by its author |
+| `dsh-meeting-workspace` 0.4.0 | https://github.com/stevejoeyms/ds_plugin | Source provided by its author |
+| `@local/data-expert` 0.1.11 | https://github.com/stevejoeyms/ds_analysis | Source provided by its author |
+| `@local/aimem-memory` 0.1.34 | https://github.com/stevejoeyms/ds_aimem | MIT; bundles a local BGE embedding runtime |
+| `@local/playwrightme-connection` 0.1.12 | https://github.com/stevejoeyms/ds_playwright | Upstream declares UNLICENSED |
+| `@local/ds-privacy` 0.1.3 | https://github.com/stevejoeyms/ds_privacy | Source provided by its author |
+| `dsh-email-copilot` 0.2.4 | https://github.com/stevejoeyms/dsh_email | Source provided by its author; bundles React, Lucide React, and Tailwind CSS notices in `THIRD-PARTY.txt` |
 
 ## Vendored runtimes
 

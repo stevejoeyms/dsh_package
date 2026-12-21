@@ -1,10 +1,12 @@
 [CmdletBinding()]
 param(
   [switch]$NoPause,
-  [switch]$NoShortcut
+  [switch]$NoShortcut,
+  [switch]$Web
 )
 
 $ErrorActionPreference = 'Stop'
+$IsWin = ($env:OS -eq 'Windows_NT')
 $Root = $PSScriptRoot
 if ([string]::IsNullOrEmpty($Root)) { $Root = Split-Path -Parent $MyInvocation.MyCommand.Path }
 if (-not (Test-Path -LiteralPath (Join-Path $Root 'app\DeepSeek Harness.exe'))) {
@@ -12,13 +14,6 @@ if (-not (Test-Path -LiteralPath (Join-Path $Root 'app\DeepSeek Harness.exe'))) 
   if (Test-Path -LiteralPath (Join-Path $cwd 'app\DeepSeek Harness.exe')) { $Root = $cwd }
 }
 $Exe = Join-Path $Root 'app\DeepSeek Harness.exe'
-$HomeDir = if ([string]::IsNullOrWhiteSpace($env:DSH_HOME)) {
-  Join-Path $env:USERPROFILE '.dsh'
-} else {
-  $env:DSH_HOME.Trim()
-}
-if (![IO.Path]::IsPathRooted($HomeDir)) { throw 'Use an absolute DSH_HOME.' }
-$ProfileDir = Join-Path $HomeDir 'profiles\desktop'
 $Log = Join-Path $Root 'setup.log'
 
 function Stop-Setup([string]$Message) {
@@ -29,18 +24,40 @@ function Stop-Setup([string]$Message) {
   exit 1
 }
 
-if (-not (Test-Path -LiteralPath $Exe)) { Stop-Setup "Missing app\DeepSeek Harness.exe. Extract the whole ZIP before running setup." }
-
-$running = @(Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId })
-if ($running.Count -gt 0) {
-  Stop-Setup 'Quit DeepSeek Harness from the tray and run setup again.'
+function Test-DesktopCli([string]$PackageRoot, [string]$LogFile) {
+  Push-Location -LiteralPath $PackageRoot
+  try {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $global:LASTEXITCODE = -1
+    $lines = & '.\app\resources\runtime\cli\bin\dsh.cmd' --version 2>&1
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $prev
+    $text = (($lines | ForEach-Object { "$_" }) -join "`n").Trim()
+    $detail = if ($text) { $text } else { '<empty output>' }
+    Add-Content -LiteralPath $LogFile -Value ("[probe] dsh.cmd --version (exit=$code): " + $detail) -Encoding UTF8
+    return ($code -eq 0 -and $text -match '\d+\.\d+\.\d+')
+  } catch {
+    Add-Content -LiteralPath $LogFile -Value ("[probe] dsh.cmd --version exception: " + $_.Exception.Message) -Encoding UTF8
+    return $false
+  } finally {
+    Pop-Location
+  }
 }
 
-Write-Host '[setup] installing bundled plugins (offline)...'
+if (-not (Test-Path -LiteralPath $Exe)) { Stop-Setup "Missing app\DeepSeek Harness.exe. Extract the whole ZIP before running setup." }
+
+if (-not $Web) {
+  $running = @(Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId })
+  if ($running.Count -gt 0) {
+    Stop-Setup 'Quit DeepSeek Harness from the tray and run setup again.'
+  }
+}
+
 Set-Content -LiteralPath $Log -Value ('DSH Portable setup ' + (Get-Date -Format o)) -Encoding UTF8
 $manifest = Get-Content -LiteralPath (Join-Path $Root 'VERSION.json') -Raw | ConvertFrom-Json
 $plugins = @($manifest.artifacts.PSObject.Properties)
-if ($plugins.Count -ne 5) { Stop-Setup 'Incomplete plugin manifest.' }
+if ($plugins.Count -ne 6) { Stop-Setup 'Incomplete plugin manifest (expected 6 plugins).' }
 foreach ($entry in $plugins) {
   $path = Join-Path $Root ('plugins\' + $entry.Name)
   if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $entry.Value) {
@@ -48,6 +65,39 @@ foreach ($entry in $plugins) {
   }
 }
 $plugins = $plugins.Name
+
+$useWeb = [bool]$Web
+$autoFallback = $false
+if (-not $useWeb) {
+  Write-Host '[setup] checking desktop CLI runtime...'
+  if (-not (Test-DesktopCli -PackageRoot $Root -LogFile $Log)) {
+    Write-Host '[setup] WARNING: DeepSeek Harness desktop CLI failed liveness probe (silent exit or blocked by endpoint security).' -ForegroundColor Yellow
+    Write-Host '[setup] Automatically switching to pure-node Web fallback mode (start-dsh-web.cmd)...' -ForegroundColor Yellow
+    Add-Content -LiteralPath $Log -Value '[setup] Desktop CLI probe failed; switching to pure-node Web fallback mode.' -Encoding UTF8
+    $useWeb = $true
+    $autoFallback = $true
+  }
+}
+
+if ($useWeb) {
+  $HomeDir = if ([string]::IsNullOrWhiteSpace($env:DSH_HOME)) {
+    Join-Path $Root 'web-home'
+  } else {
+    $env:DSH_HOME.Trim()
+  }
+  $ProfileName = 'web'
+} else {
+  $HomeDir = if ([string]::IsNullOrWhiteSpace($env:DSH_HOME)) {
+    Join-Path $env:USERPROFILE '.dsh'
+  } else {
+    $env:DSH_HOME.Trim()
+  }
+  $ProfileName = 'desktop'
+}
+if (![IO.Path]::IsPathRooted($HomeDir)) { throw 'Use an absolute DSH_HOME.' }
+$ProfileDir = Join-Path (Join-Path $HomeDir 'profiles') $ProfileName
+
+Write-Host ("[setup] installing bundled plugins (offline, profile=$ProfileName)...")
 New-Item -ItemType Directory -Force -Path $ProfileDir | Out-Null
 if (-not (Test-Path -LiteralPath (Join-Path $ProfileDir 'package.json'))) {
   Get-ChildItem -LiteralPath (Join-Path $Root 'template\profile') -File | ForEach-Object {
@@ -55,7 +105,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $ProfileDir 'package.json'))) {
       Copy-Item -LiteralPath $_.FullName -Destination $ProfileDir
     }
   }
-  Write-Host '[setup] initialized a clean desktop profile'
+  Write-Host ("[setup] initialized a clean $ProfileName profile")
 }
 
 # A profile that was previously used for development can carry a pnpm lock that
@@ -125,8 +175,69 @@ if ($drift.Count -gt 0) {
   }
 }
 
+$WebNodeExe = $null
+if ($useWeb) {
+  $WebPythonExe = if (-not [string]::IsNullOrWhiteSpace($env:DSH_SETUP_PYTHON)) {
+    $env:DSH_SETUP_PYTHON.Trim()
+  } else {
+    Join-Path $Root 'app\resources\runtime\primary-runtime\dependencies\python\python.exe'
+  }
+  $WebNodeExe = if (-not [string]::IsNullOrWhiteSpace($env:DSH_SETUP_NODE)) {
+    $env:DSH_SETUP_NODE.Trim()
+  } else {
+    Join-Path $Root 'runtime\playwright\node\node.exe'
+  }
+  if (-not (Test-Path -LiteralPath $WebPythonExe)) { Stop-Setup "Missing Python for Web runtime setup: $WebPythonExe" }
+  if (-not (Test-Path -LiteralPath $WebNodeExe)) { Stop-Setup "Missing Node for Web runtime setup: $WebNodeExe" }
+
+  Write-Host '[setup] preparing unpacked runtime for pure-node Web mode...'
+  $unpackScript = Join-Path $Root 'scripts\unpack-asar.py'
+  $asarPath = Join-Path $Root 'app\resources\app.asar'
+  $asarUnpackedSrc = Join-Path $Root 'app\resources\app.asar.unpacked'
+  $appUnpackedDest = Join-Path $Root 'app\resources\app-unpacked'
+  & $WebPythonExe $unpackScript $asarPath $asarUnpackedSrc $appUnpackedDest --expected-sha256 $manifest.asarSha256 2>&1 | Tee-Object -FilePath $Log -Append
+  if ($LASTEXITCODE -ne 0) { Stop-Setup 'Failed to unpack app.asar for Web mode.' }
+
+  # AIMem resolves Python from <DSH_HOME>/dsh-runtimes/dsh-primary-runtime/dependencies/python/python.exe
+  # when running under standalone node.exe. Create a junction (or fall back to copying Python).
+  $primaryRuntime = Join-Path $Root 'app\resources\runtime\primary-runtime'
+  $runtimesDir = Join-Path $HomeDir 'dsh-runtimes'
+  $runtimeLink = Join-Path $runtimesDir 'dsh-primary-runtime'
+  New-Item -ItemType Directory -Force -Path $runtimesDir | Out-Null
+  $pythonMarker = if ($IsWin) { Join-Path $runtimeLink 'dependencies\python\python.exe' } else { Join-Path $runtimeLink 'dependencies\python' }
+  if (-not (Test-Path -LiteralPath $pythonMarker)) {
+    if (Test-Path -LiteralPath $runtimeLink) {
+      $existing = Get-Item -LiteralPath $runtimeLink -Force
+      if ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        [IO.Directory]::Delete($runtimeLink, $false)
+      } else {
+        Remove-Item -LiteralPath $runtimeLink -Recurse -Force
+      }
+    }
+    if ($IsWin) {
+      try {
+        New-Item -ItemType Junction -Path $runtimeLink -Target $primaryRuntime | Out-Null
+      } catch {
+        Write-Host '[setup] WARNING: directory junction blocked; copying Python runtime for AIMem...' -ForegroundColor Yellow
+        $pySrc = Join-Path $primaryRuntime 'dependencies\python'
+        $pyDst = Join-Path $runtimeLink 'dependencies\python'
+        New-Item -ItemType Directory -Force -Path $pyDst | Out-Null
+        & robocopy.exe $pySrc $pyDst /E /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { Stop-Setup ('Failed to copy Python runtime for Web mode (robocopy exit ' + $LASTEXITCODE + ').') }
+      }
+    } else {
+      New-Item -ItemType SymbolicLink -Path $runtimeLink -Target $primaryRuntime | Out-Null
+    }
+  }
+
+  $env:DSH_INSTALL_DIR = Join-Path $appUnpackedDest 'dsh'
+  $env:PLAYWRIGHTME_RUNTIME = Join-Path $Root 'runtime\playwright\playwrightme.json'
+  $env:DS_PRIVACY_PYTHON = $WebPythonExe
+  $env:PATH = (Split-Path -Parent $WebPythonExe) + [IO.Path]::PathSeparator + $env:PATH
+}
+
 $env:DSH_HOME = $HomeDir
-$env:DSH_PROFILE = 'desktop'
+$env:DSH_PROFILE = $ProfileName
 
 # Run from the package root and pass only ASCII relative paths. PowerShell 5.1 can
 # transcode non-ASCII native arguments; the Unicode working directory is preserved
@@ -136,7 +247,13 @@ try {
   foreach ($file in $plugins) {
     if (-not (Test-Path -LiteralPath (Join-Path $Root ('plugins\' + $file)))) { Stop-Setup "Missing plugin package: $file" }
     Write-Host ("[setup]   " + $file)
-    & '.\app\resources\runtime\cli\bin\dsh.cmd' plugin --profile desktop add ('.\plugins\' + $file) --offline --ignore-scripts 2>&1 | Tee-Object -FilePath $Log -Append
+    if ($useWeb) {
+      $webCliRel = if ($IsWin) { '.\scripts\web-cli.mjs' } else { './scripts/web-cli.mjs' }
+      $pkgRel = if ($IsWin) { '.\plugins\' + $file } else { './plugins/' + $file }
+      & $WebNodeExe --expose-internals $webCliRel plugin --profile web add $pkgRel --offline --ignore-scripts 2>&1 | Tee-Object -FilePath $Log -Append
+    } else {
+      & '.\app\resources\runtime\cli\bin\dsh.cmd' plugin --profile desktop add ('.\plugins\' + $file) --offline --ignore-scripts 2>&1 | Tee-Object -FilePath $Log -Append
+    }
     if ($LASTEXITCODE -ne 0) { Stop-Setup "Plugin installation failed: $file" }
   }
 } finally {
@@ -157,7 +274,7 @@ if ($mismatch.Count -gt 0) {
   Stop-Setup ('Installed plugin versions do not match the package: ' + ($mismatch -join '; '))
 }
 
-$meeting = Join-Path $HomeDir 'meeting-workspace-v2\desktop'
+$meeting = Join-Path (Join-Path $HomeDir 'meeting-workspace-v2') $ProfileName
 New-Item -ItemType Directory -Force -Path $meeting | Out-Null
 $asr = Join-Path $meeting 'local-asr'
 if (-not (Test-Path -LiteralPath $asr)) {
@@ -189,18 +306,33 @@ if ((Test-Path -LiteralPath $nodeExe) -and (Test-Path -LiteralPath $cliJs)) {
   Stop-Setup 'Missing Playwright runtime.'
 }
 
-if (-not $NoShortcut) {
+if ($autoFallback) {
+  Set-Content -LiteralPath (Join-Path $HomeDir '.web-fallback-active') -Value (Get-Date -Format o) -Encoding UTF8
+}
+
+if (-not $NoShortcut -and $IsWin) {
   try {
     $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
-    $lnkPath = Join-Path $startMenu 'DSH Portable.lnk'
     $shell = New-Object -ComObject WScript.Shell
-    $lnk = $shell.CreateShortcut($lnkPath)
-    $lnk.TargetPath = Join-Path $Root 'start-dsh.cmd'
-    $lnk.WorkingDirectory = $Root
-    $lnk.IconLocation = $Exe + ',0'
-    $lnk.Description = 'DeepSeek Harness Portable'
-    $lnk.Save()
-    Write-Host '[setup] Start Menu shortcut: DSH Portable'
+    if ($useWeb) {
+      $lnkPath = Join-Path $startMenu 'DSH Portable (Web).lnk'
+      $lnk = $shell.CreateShortcut($lnkPath)
+      $lnk.TargetPath = Join-Path $Root 'start-dsh-web.cmd'
+      $lnk.WorkingDirectory = $Root
+      $lnk.IconLocation = $Exe + ',0'
+      $lnk.Description = 'DeepSeek Harness Portable (Web Mode)'
+      $lnk.Save()
+      Write-Host '[setup] Start Menu shortcut: DSH Portable (Web)'
+    } else {
+      $lnkPath = Join-Path $startMenu 'DSH Portable.lnk'
+      $lnk = $shell.CreateShortcut($lnkPath)
+      $lnk.TargetPath = Join-Path $Root 'start-dsh.cmd'
+      $lnk.WorkingDirectory = $Root
+      $lnk.IconLocation = $Exe + ',0'
+      $lnk.Description = 'DeepSeek Harness Portable'
+      $lnk.Save()
+      Write-Host '[setup] Start Menu shortcut: DSH Portable'
+    }
   } catch {
     Write-Host ('[setup] WARNING: could not create the Start Menu shortcut: ' + $_.Exception.Message)
   }
@@ -208,6 +340,12 @@ if (-not $NoShortcut) {
 
 Write-Host ''
 Write-Host 'Installation complete.' -ForegroundColor Green
-Write-Host 'Start with: start-dsh.cmd  (or the "DSH Portable" Start Menu shortcut)'
-Write-Host 'Using your usual DeepSeek Harness desktop profile.'
+if ($useWeb) {
+  Write-Host 'Start with: start-dsh-web.cmd  (or the "DSH Portable (Web)" Start Menu shortcut)'
+  Write-Host ('Web profile directory: ' + $HomeDir + ' (isolated from %USERPROFILE%\.dsh)')
+} else {
+  Write-Host 'Start with: start-dsh.cmd  (or the "DSH Portable" Start Menu shortcut)'
+  Write-Host 'Using your usual DeepSeek Harness desktop profile.'
+  Write-Host 'If your computer blocks the desktop app, run setup-web.cmd and start-dsh-web.cmd instead.'
+}
 if (-not $NoPause) { Read-Host 'Press Enter to exit' | Out-Null }

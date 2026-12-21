@@ -1,10 +1,12 @@
 # DSH Portable · Windows x64
 
-让团队从一次会议继续做分析、查业务系统、回溯决策，并在向外分享资料前处理个人信息。**使用原版 DSH 的同事可沿用原有对话。** 一个 ZIP 带齐 DeepSeek Harness Desktop、五个插件、九个技能和两套本地模型。
+让团队从一次会议继续做分析、查业务系统、撰写审核商务邮件、回溯决策，并在向外分享资料前处理个人信息。**使用原版 DSH 的同事可沿用原有对话。** 针对无法打开 Electron 桌面端的企业受管终端，1.2.0-rc.1 起另提供纯 `node.exe` Web 回退启动入口。
 
-**[下载 Windows x64 · 1.1.0](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0/DSH-Portable-1.1.0-win-x64.zip)** · [发布说明](https://github.com/stevejoeyms/dsh_package/releases/tag/v1.1.0) · [校验文件](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0/SHA256SUMS.txt)
+**[下载正式版 Windows x64 · 1.1.0](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0/DSH-Portable-1.1.0-win-x64.zip)** · [1.1.0 发布说明](https://github.com/stevejoeyms/dsh_package/releases/tag/v1.1.0) · [1.1.0 校验文件](https://github.com/stevejoeyms/dsh_package/releases/download/v1.1.0/SHA256SUMS.txt)
 
-1.1.0 正式版内置 DSH 0.3.0-rc.1 和 Playwright 浏览器扩展 0.5.0。请使用上方 ZIP，原版 DSH 用户请先备份会话和设置。GitHub 的 Latest 和默认在线安装器只提供正式版。
+**候选测试版（Pre-release · 1.2.0-rc.1）**：[下载 1.2.0-rc.1 ZIP](https://github.com/stevejoeyms/dsh_package/releases/download/v1.2.0-rc.1/DSH-Portable-1.2.0-rc.1-win-x64.zip) · [1.2.0-rc.1 发布说明](https://github.com/stevejoeyms/dsh_package/releases/tag/v1.2.0-rc.1) · [1.2.0-rc.1 校验文件](https://github.com/stevejoeyms/dsh_package/releases/download/v1.2.0-rc.1/SHA256SUMS.txt)。新增第六个插件「邮件助手」（0.2.4）、会议助手升级至 0.4.0，并内置纯 `node.exe` Web 回退通道。GitHub 的 Latest 和默认在线安装器仍保留 1.1.0 正式版，待 Windows 实机复验后转正。
+
+1.2.0-rc.1 内置 DSH 0.3.0-rc.1、六个插件、九个技能、Playwright 浏览器扩展 0.5.0 和两套本地模型。原版 DSH 用户请先备份会话和设置。
 
 会议助手由模型判断会议内容，自动选择通用纪要、需求评审、客户访谈、项目同步或技术方案。点模板名可以换成自己的提示词重新生成，无需重新转写。复制纪要时只保留会议要点、决策、行动项和未决问题。原文和待核项留在应用内。技术会议建议先在设置里填术语表。
 
@@ -16,16 +18,19 @@
 2. 把解压目录放到长期使用的位置。打开 DSH-Portable，双击 `setup.cmd`，等待插件离线安装完成。
 3. 双击 `start-dsh.cmd`。需要模型时，按桌面端提示登录或配置服务。首次测试见 [Windows E2E](docs/E2E.md)。
 
+**如果电脑无法打开桌面端（纯 Web 模式）**：部分受管 Windows 电脑的安全软件会导致 `DeepSeek Harness.exe` 静默退出。运行 `setup.cmd` 时会自动探活并在异常时切入 Web 模式；也可以直接双击 `setup-web.cmd` 初始化，之后双击 `start-dsh-web.cmd` 用随包 `node.exe` 启动浏览器版（默认端口 `18801`，数据隔离在包内 `web-home/`，不改动 `%USERPROFILE%\.dsh`）。
+
 ```powershell
-Get-FileHash .\DSH-Portable-1.1.0-win-x64.zip -Algorithm SHA256
-tar.exe -xf .\DSH-Portable-1.1.0-win-x64.zip
+Get-FileHash .\DSH-Portable-1.2.0-rc.1-win-x64.zip -Algorithm SHA256
+tar.exe -xf .\DSH-Portable-1.2.0-rc.1-win-x64.zip
 ```
 
-## 五个工作场景
+## 六个工作场景
 
 | 插件 | 版本 | 使用场景 |
 | --- | --- | --- |
-| [会议助手](https://github.com/stevejoeyms/ds_plugin) | 0.3.3 | 采集麦克风与系统声音，本机转写访谈，经授权整理纪要和待办 |
+| [会议助手](https://github.com/stevejoeyms/ds_plugin) | 0.4.0 | 采集麦克风与系统声音或导入音视频，本机转写，经授权按 4+2 结构整理纪要和待办 |
+| [邮件助手](https://github.com/stevejoeyms/dsh_email) | 0.2.4 | 撰写、审核与改写商务邮件，支持发送前自查与个人写作风格管理 |
 | [AIMem](https://github.com/stevejoeyms/ds_aimem) | 0.1.34 | 记住偏好，从过去的对话找回决策、原因和原文出处 |
 | [Analysis](https://github.com/stevejoeyms/ds_analysis) | 0.1.11 | 核对报表、分析异常，交付前复核原题、计算证据和结论 |
 | [Playwright](https://github.com/stevejoeyms/ds_playwright) | 0.1.12 | 连接已登录的 Edge 或 Chrome，查询网页数据库、核验业务流程、测试表单 |
@@ -44,19 +49,20 @@ Privacy 已配置随包 Python。使用模型前脱敏时，在启动进程的�
 
 ```text
 DSH-Portable/
-  app/          桌面程序、Python、Node 和 pnpm
-  plugins/      每个插件一个 tgz
+  app/          桌面程序、Python、Node 和 pnpm（Web 模式按需生成 app-unpacked/）
+  plugins/      每个插件一个 tgz（六个插件）
+  scripts/      Web 模式解包与无联接 CLI 引导脚本
   skills/       会议、分析和浏览器技能
   extensions/   Chrome 和 Edge 可加载的离线扩展
   runtime/      Playwright MCP 及专用 Node
   template/     初始化配置与 SenseVoice 离线资产
   docs/         Windows 验收步骤
-  VERSION.json  五个源码提交、插件版本与摘要
+  VERSION.json  六个源码提交、插件版本与摘要
 ```
 
-使用同一 Windows 账号时，程序沿用官方应用标识、桌面设置和 `%USERPROFILE%\.dsh` 下的会话与 desktop 配置。已显式设置 `DSH_HOME` 的机器沿用该目录。安装会在这份配置中添加或更新五个插件，请先备份。插件引用解压目录中的文件，安装后请保留该目录。
+使用同一 Windows 账号时，桌面模式沿用官方应用标识、桌面设置和 `%USERPROFILE%\.dsh` 下的会话与 desktop 配置；Web 模式默认使用包内 `web-home/`（profile 为 `web`）以隔离旧配置。已显式设置 `DSH_HOME` 的机器沿用该目录。安装会在这份配置中添加或更新六个插件，请先备份。插件引用解压目录中的文件，安装后请保留该目录。
 
-同一时间运行一个桌面实例。日常通过 `start-dsh.cmd` 启动，以加载随包的 Privacy Python 和浏览器运行时。个人测试版 1.0.x 在包内 `home` 下的独立对话需保留原目录查看。
+同一时间运行一个桌面实例。桌面模式日常通过 `start-dsh.cmd` 启动，Web 模式通过 `start-dsh-web.cmd` 启动（默认端口 `18801`，可通过 `DSH_WEB_PORT` 调整），均自动加载随包的 Privacy Python 和浏览器运行时。个人测试版 1.0.x 在包内 `home` 下的独立对话需保留原目录查看。
 
 </details>
 

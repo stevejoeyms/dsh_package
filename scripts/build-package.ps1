@@ -15,19 +15,21 @@ if ((Split-Path -Leaf $OutputZip) -ne $manifest.releaseAsset) { throw 'Unexpecte
 $required = @(
   'app/DeepSeek Harness.exe', 'app/resources/app.asar', 'template/profile/package.json',
   'runtime/playwright/node/node.exe', 'runtime/playwright/vendor/node_modules/@playwright/mcp/cli.js',
-  'setup.ps1', 'setup.cmd', 'start-dsh.cmd', 'template/local-asr/current', 'verify-package.ps1', 'docs/E2E.md'
+  'setup.ps1', 'setup.cmd', 'setup-web.cmd', 'start-dsh.cmd', 'start-dsh-web.cmd',
+  'scripts/unpack-asar.py', 'scripts/web-cli.mjs',
+  'template/local-asr/current', 'verify-package.ps1', 'docs/E2E.md'
 )
 foreach ($item in $required) {
   if (!(Test-Path -LiteralPath (Join-Path $PayloadDir $item))) { throw "Missing $item" }
 }
 $entries = @($manifest.artifacts.PSObject.Properties)
 $packages = @(Get-ChildItem -LiteralPath (Join-Path $PayloadDir 'plugins') -Filter '*.tgz')
-if ($entries.Count -ne 5 -or $packages.Count -ne 5) { throw 'Expected five plugin archives' }
+if ($entries.Count -ne 6 -or $packages.Count -ne 6) { throw 'Expected six plugin archives' }
 foreach ($entry in $entries) {
   $file = Join-Path $PayloadDir ('plugins/' + $entry.Name)
   if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $entry.Value) { throw "Invalid $file" }
 }
-foreach ($dir in 'home','userdata','setup.log') {
+foreach ($dir in 'home','web-home','userdata','setup.log','app/resources/app-unpacked') {
   if (Test-Path -LiteralPath (Join-Path $PayloadDir $dir)) { throw "Unexpected local state: $dir" }
 }
 $parent = Split-Path -Parent $OutputZip

@@ -89,7 +89,12 @@ def plugins(work, payload):
     out = payload / "plugins"
     out.mkdir()
     npm_cmd = [os.environ["NODE_EXE"], os.environ["NPM_CLI"]] if os.environ.get("NPM_CLI") else ["npm"]
-    for source in ["ds_plugin/package", "ds_privacy", "ds_playwright/playwrightme-connection/plugin"]:
+    for source in [
+        "ds_plugin/package",
+        "ds_privacy",
+        "ds_playwright/playwrightme-connection/plugin",
+        "dsh_email/package",
+    ]:
         run(*npm_cmd, "pack", "--offline", "--ignore-scripts", "--cache", work / "npm-cache", "--pack-destination", out,
             cwd=work / source)
     run(sys.executable, work / "ds_analysis/scripts/build_plugin_package.py", "--out-dir", out)
@@ -121,7 +126,7 @@ def plugins(work, payload):
             versions[meta["name"]] = meta["version"]
             artifacts[path.name] = digest(path).hex()
     expected = {"dsh-meeting-workspace", "@local/data-expert", "@local/aimem-memory",
-                "@local/playwrightme-connection", "@local/ds-privacy"}
+                "@local/playwrightme-connection", "@local/ds-privacy", "dsh-email-copilot"}
     if set(versions) != expected or len(artifacts) != len(expected):
         raise ValueError("Missing or duplicate plugin")
     return versions, artifacts

@@ -14,8 +14,9 @@ def stage(source, work):
     (work / "app/DeepSeek Harness.exe").touch()
     cli.write_text('#!/bin/sh\nexec "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" "$@"\n')
     cli.chmod(0o755)
-    for item in ("skills", "plugins", "runtime", "template"):
-        (work / item).symlink_to((source / item).resolve(), target_is_directory=True)
+    for item in ("skills", "plugins", "runtime", "template", "scripts"):
+        if (source / item).exists():
+            (work / item).symlink_to((source / item).resolve(), target_is_directory=True)
     for item in ("setup.ps1", "VERSION.json"):
         shutil.copy(source / item, work)
 
@@ -51,7 +52,8 @@ def exercise(args, base):
         print(run.stdout, flush=True)
         run.check_returncode()
         cfg = json.loads((profile / "package.json").read_bytes())
-        assert len(cfg["dependencies"]) == 5 and len(cfg["dsh"]["profile"]["bundles"]) == 7
+        expected_plugins = json.loads((source / "VERSION.json").read_bytes())["plugins"]
+        assert len(cfg["dependencies"]) == len(expected_plugins) and len(cfg["dsh"]["profile"]["bundles"]) == len(expected_plugins) + 2
         assert marker.read_text() == "before" and patch.read_text().startswith("# custom")
         assert json.loads(browser.read_bytes())["custom"]
         if step == 2:

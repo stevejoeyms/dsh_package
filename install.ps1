@@ -4,7 +4,8 @@ param(
   [string]$Version = 'latest',
   [string]$ZipPath,
   [switch]$NoLaunch,
-  [switch]$NoShortcut
+  [switch]$NoShortcut,
+  [switch]$Web
 )
 
 $ErrorActionPreference = 'Stop'
@@ -83,14 +84,18 @@ try {
   $setup = Join-Path $Destination 'setup.ps1'
   $setupArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $setup, '-NoPause')
   if ($NoShortcut) { $setupArgs += '-NoShortcut' }
+  if ($Web) { $setupArgs += '-Web' }
   & powershell @setupArgs
   if ($LASTEXITCODE -ne 0) { throw 'setup.ps1 failed. See setup.log in the install directory.' }
 
+  $useWebLauncher = [bool]$Web -or (Test-Path -LiteralPath (Join-Path $Destination 'web-home\.web-fallback-active'))
+  $launcher = if ($useWebLauncher) { 'start-dsh-web.cmd' } else { 'start-dsh.cmd' }
+  $shortcutLabel = if ($useWebLauncher) { '"DSH Portable (Web)"' } else { '"DSH Portable"' }
   Write-Host ''
   Write-Host ('DSH Portable is ready: ' + $Destination) -ForegroundColor Green
-  Write-Host 'Start it with start-dsh.cmd, or the "DSH Portable" Start Menu shortcut.'
+  Write-Host ('Start it with ' + $launcher + ', or the ' + $shortcutLabel + ' Start Menu shortcut.')
   if (-not $NoLaunch) {
-    Start-Process -FilePath (Join-Path $Destination 'start-dsh.cmd') -WorkingDirectory $Destination
+    Start-Process -FilePath (Join-Path $Destination $launcher) -WorkingDirectory $Destination
   }
 } finally {
   if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue }

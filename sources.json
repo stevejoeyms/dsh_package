@@ -1,5 +1,5 @@
 {
-  "packageVersion": "1.1.0",
+  "packageVersion": "1.2.0-rc.1",
   "dshVersion": "0.3.0-rc.1",
   "desktopSha512": "uHDwdrAlSFAOWN6ZL7r7wxlxheD09/08gfqX7Z2buo376X1mw9QrJvO29unMXWhmPHyQMAQ8CWmSRbxbox4E2g==",
   "baseSha256": "714ede6c39303fd8774b51dd82202ea0d218f053aa42b14d6b3167717e4a8da1",
@@ -7,8 +7,9 @@
     "ds_aimem": "2af9990f98ae75fce6bdb7910c0276f2f53137b1",
     "ds_analysis": "f43e060d984ec2bf715e2df96b4e2983fefb12c4",
     "ds_playwright": "f4e275a18020e6bff32b180c4ecf571736f344ae",
-    "ds_plugin": "24ab4f9f7555afb33bd2ca9bffa5c44b7b6029f1",
-    "ds_privacy": "be71958f34a21298a1d8f6ed9eaeb0a93c7d5cb4"
+    "ds_plugin": "f875e3888ad5a44d490478a2c87db1c3b87887e9",
+    "ds_privacy": "be71958f34a21298a1d8f6ed9eaeb0a93c7d5cb4",
+    "dsh_email": "992598c7744d40359694fc92a45064cbc5c68cf0"
   },
   "playwrightExtension": {
     "version": "0.5.0",

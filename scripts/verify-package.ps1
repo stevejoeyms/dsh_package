@@ -35,12 +35,16 @@ try {
   $root = $roots[0]
 
   $fail += Check 'setup.ps1' ($names -contains ($root + '/setup.ps1')) 'present'
+  $fail += Check 'setup-web.cmd' ($names -contains ($root + '/setup-web.cmd')) 'present'
+  $fail += Check 'start-dsh-web.cmd' ($names -contains ($root + '/start-dsh-web.cmd')) 'present'
+  $fail += Check 'unpack-asar.py' ($names -contains ($root + '/scripts/unpack-asar.py')) 'present'
+  $fail += Check 'web-cli.mjs' ($names -contains ($root + '/scripts/web-cli.mjs')) 'present'
   $fail += Check 'VERSION.json' ($names -contains ($root + '/VERSION.json')) 'present'
   $fail += Check 'app.asar' ($names -contains ($root + '/app/resources/app.asar')) 'app/resources/app.asar'
 
   $tgz = @($names | Where-Object { $_ -like ($root + '/plugins/*.tgz') })
-  $fail += Check 'plugin-count' ($tgz.Count -eq 5) ('tgz=' + $tgz.Count)
-  foreach ($family in @('meeting', 'data-expert', 'aimem', 'playwright', 'privacy')) {
+  $fail += Check 'plugin-count' ($tgz.Count -eq 6) ('tgz=' + $tgz.Count)
+  foreach ($family in @('meeting', 'data-expert', 'aimem', 'playwright', 'privacy', 'email-copilot')) {
     $hit = @($tgz | Where-Object { $_ -like ('*' + $family + '*') })
     $fail += Check ('plugin-' + $family) ($hit.Count -eq 1) (($hit | ForEach-Object { Split-Path -Leaf $_ }) -join ',')
   }
@@ -69,6 +73,8 @@ try {
 
   $startup = Read-Entry $zip ($root + '/start-dsh.cmd')
   $fail += Check 'desktop-home' ($startup.Contains('%USERPROFILE%\.dsh') -and !$startup.Contains('%ROOT%home')) 'default desktop profile'
+  $webStartup = Read-Entry $zip ($root + '/start-dsh-web.cmd')
+  $fail += Check 'web-fallback' ($null -ne $webStartup -and $webStartup.Contains('web-home') -and $webStartup.Contains('DSH_PROFILE=web') -and $webStartup.Contains('DSH_INSTALL_DIR=') -and $webStartup.Contains('web-cli.mjs')) 'pure-node web launcher'
   $asar = $zip.GetEntry($root + '/app/resources/app.asar').Open()
   $hasher = [Security.Cryptography.SHA256]::Create()
   try { $asarHash = [BitConverter]::ToString($hasher.ComputeHash($asar)).Replace('-', '') }
@@ -77,7 +83,7 @@ try {
   $setupText = Read-Entry $zip ($root + '/setup.ps1')
   $fail += Check 'setup-manifest' ($setupText.Contains('$manifest.artifacts')) 'manifest-driven'
   $artifacts = @($versionJson.artifacts.PSObject.Properties)
-  $fail += Check 'artifact-count' ($artifacts.Count -eq 5) ('declared=' + $artifacts.Count)
+  $fail += Check 'artifact-count' ($artifacts.Count -eq 6) ('declared=' + $artifacts.Count)
   foreach ($entry in $artifacts) {
     $member = $zip.GetEntry($root + '/plugins/' + $entry.Name)
     if ($null -eq $member) { throw ('Missing ' + $entry.Name) }
@@ -92,7 +98,7 @@ try {
   foreach ($file in 'tokens.txt','model.int8.onnx','sherpa-onnx-offline.exe') {
     $fail += Check 'asr-file' ($names -contains "$root/template/local-asr/versions/$id/$file") $file
   }
-  $local = @($names | Where-Object { $_ -match '^[^/]+/(home/|userdata/|setup\.log$)' })
+  $local = @($names | Where-Object { $_ -match '^[^/]+/(home/|web-home/|userdata/|setup\.log$|app/resources/app-unpacked/)' })
   $fail += Check 'clean-profile' ($local.Count -eq 0) ('local files=' + $local.Count)
 
   $zipBytes = (Get-Item -LiteralPath $ZipPath).Length
@@ -108,7 +114,7 @@ try {
     }
     foreach ($field in 'sources','plugins','artifacts') {
       $keys = @($versionJson.$field.PSObject.Properties.Name)
-      $same = $keys.Count -eq 5 -and @($external.$field.PSObject.Properties.Name).Count -eq 5
+      $same = $keys.Count -eq 6 -and @($external.$field.PSObject.Properties.Name).Count -eq 6
       foreach ($key in $keys) {
         if (!$external.$field.$key -or $external.$field.$key -cne $versionJson.$field.$key) { $same = $false }
       }
