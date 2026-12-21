@@ -75,6 +75,6 @@ pwsh -NoProfile -File scripts/e2e/run-gates.ps1 -Only L4 -Strict -Receipt payloa
 
 仓库内 `sources.json` 锁定输入，`portable/` 保存启动和安装模板，`scripts/` 负责组装与校验，`openspec/` 记录需求和验证。构建缓存放在 `.tmp/`，交付文件位于 `payload/`。
 
-[构建说明](https://github.com/stevejoeyms/dsh_package/blob/main/docs/BUILD.md) · [历史经验](https://github.com/stevejoeyms/dsh_package/blob/main/docs/PLAYBOOK.md) · [第三方组件](THIRD-PARTY.md) · [许可证](LICENSE)
+[打包与发布交接](docs/PACKAGING-METHOD.md) · [构建命令](docs/BUILD.md) · [历史经验](docs/PLAYBOOK.md) · [第三方组件](THIRD-PARTY.md) · [许可证](LICENSE)
 
 </details>

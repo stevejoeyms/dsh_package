@@ -1,118 +1,88 @@
-# 整体打包方法论：从源码到可分发 ZIP
+# DSH Portable 打包与发布交接
 
-> 本文仅供 1.0.x 回溯。当前版本请看 [构建说明](BUILD.md) 和 [Windows 回归手册](E2E-PLAYBOOK.md)。
-
-记录时间：2026-12-11。适用：Windows x64 上的 DSH-Portable 整包发布（DSH Desktop 0.2.2-rc.5 + 四个插件）。
-
-这份文档不复述逐插件步骤（那是 [BUILD.md](BUILD.md)），也不复述历史决策（那是 [PLAYBOOK.md](PLAYBOOK.md)）。它只回答一个问题：**每次要把「最新代码」变成「用户能下载的 ZIP」时，哪些动作是必须的、哪些顺序不能错、怎么证明做对了。**
-
-## 1. 一条链，五个工件
+从本仓库 `main` 开始。在 [构建说明](BUILD.md) 准备环境和输入，在本页确定发布范围、验收和交付方式。[1.1.0 的 OpenSpec 验证记录](../openspec/changes/release-windows-110/verification.md) 可用作证据模板。
 
 ```text
-源码仓库           插件 tgz             payload 树           发布 ZIP             GitHub Release
-ds_aimem  ──build──▶ xxx.tgz  ──复制──▶ DSH-Portable-1.0.x ──tar──▶ DSH-Portable-1.0.x.zip ──上传──▶ 资产 + SHA256SUMS
+远端源码与固定资产 → sources.json → 干净 payload → ZIP + 校验文件
+                                     → 自动验收 + Windows 实测
+                                     → GitHub 草稿核对 → 发布 → 下载核对
 ```
 
-| 工件 | 由谁产生 | 谁消费 | 能不能手改 |
-| --- | --- | --- | --- |
-| 源码树 | 人/模型提交 | 构建脚本 | 可以，但版本号必须与包一致 |
-| 插件 tgz | `build_release.py` / `npm pack` | payload 的 `plugins/` | **不能**。tgz 里是 vendor 与固定运行时，手改必然破坏哈希 |
-| payload 树 | 复制已安装 DSH + 打补丁 + 放 tgz | 打包脚本、冒烟安装 | **只能整体替换**，不能只改其中某一个插件文件 |
-| 发布 ZIP | `build-package.ps1`（`tar -a -cf`） | 用户、安装器 | **不能**。改一个字节哈希就变，`SHA256SUMS.txt` 立即失效 |
-| Release 资产 | GitHub API 上传 | 下载者、在线安装器 | 只能整份替换，不能增量补 |
+## 1. 确定本次发布范围
 
-**核心规则**：下游只能由上游**重新生成**，不允许手工搬运。payload 里换了 tgz，必须重新打 ZIP；ZIP 里想改一个文件，也只能回到 payload 改完重打。这条规则一旦破，后面所有哈希核对都失去意义。
+- 确认目标是整包还是单个插件，以及是候选版、正式版还是仅交付文件。仅当明确要求覆盖默认分发时才设为 Latest。默认 `install.ps1` 使用 GitHub `releases/latest`，正式设为 Latest 会影响同事的下一次在线安装。
+- 走现有 OpenSpec 流程。写清输入版本、数据续接、包内清单和测试范围。交付时在本次变更的 `verification.md` 逐项记录证据、失败和未测项。
+- 需要修插件时先在原始仓库修复、测试、提交。新版本使用新标签与文件名。已发布的 ZIP 和摘要作为回退工件保留。
 
-## 2. 六条不变量
+## 2. 锁定输入，构建全新产物
 
-| 编号 | 不变量 | 违反后的症状 |
-| --- | --- | --- |
-| I1 | **版本号单向流动**：源码 `__version__` → tgz 文件名 → `setup.ps1` 引用 → payload `VERSION.json` → zip 文件名 → 文档 | 「同号不同码」：面板缓存旧面板、MCP 子进程跑旧代码、文档与实物对不上 |
-| I2 | **一个 payload 只放一个版本**：换版本必须删旧 tgz | 安装时按文件名挑到旧包；`required` 列表与实际不符 |
-| I3 | **打包前必检清单**：`build-package.ps1` 的 `$required` + 版本号必须同批更新 | 打出缺文件或缺插件的包，直到用户装失败才发现 |
-| I4 | **数字只从实测来**：字节数、文件数、SHA256 一律复制命令输出 | 文档三处数字互不一致，用户校验失败 |
-| I5 | **验证分级，至少到 L2**：L0 内容清单 / L1 哈希 / L2 隔离安装 / L3 功能冒烟 | 打出一个「能解压但不能用」的包 |
-| I6 | **发布物是五件套**：zip + `SHA256SUMS.txt` + `VERSION.json` + `RELEASE-x.y.z.md` + README 下载名 | 用户不知道下哪个、校验不了、升级无据 |
+| 输入 | 以什么为准 |
+| --- | --- |
+| 桌面端 | 官方 Windows x64 发布源，安装器的 SHA-512 与解出的 runtime 版本、架构匹配 |
+| 五个插件 | `ds_plugin`（会议）、`ds_aimem`、`ds_analysis`、`ds_playwright`、`ds_privacy` 的远端 `main` 提交。明确指定其他来源时记录理由 |
+| Chrome / Edge 扩展 | `ds_playwright` 的独立扩展 Release ZIP，锁版本与 SHA-256，和 DSH 连接插件分别核对 |
+| 离线依赖 | 已锁定的 1.0.6 基线所提供的 Windows 依赖与部分技能，SenseVoice 独立模型资产，以及 AIMem 源码中的 BGE 权重。升级依赖时重新核对匹配关系与许可证 |
 
-## 3. 构建流水线（8 步 + 判据）
+1. 在 [构建说明](BUILD.md) 的各仓库路径执行 `git -C .tmp/<repo> fetch origin main`，用 `git -C .tmp/<repo> rev-parse FETCH_HEAD` 核对完整 SHA，把同一批输入记入 [sources.json](../sources.json)。已有缓存时先核对远端地址。软件的版本号从锁定源码和打出的 tgz 读取。
+2. 把上一轮产物移到单独目录，保留原 ZIP 和测试证据。在干净暂存区运行 [组装与压缩命令](BUILD.md#组装和验收)。组装脚本通过 `git archive` 取锁定提交。安装目录里的临时补丁应先回到上游，随后重建。
+3. 核对 ZIP 仅有一个 `DSH-Portable/` 根目录。包含五个 tgz，每个插件一个版本，还有独立浏览器扩展、当前清单要求的技能和离线模型。排查缓存、旧版本 tgz、旧 ZIP、安装器和个人数据。查摘要也查包内关键文件与上游来源，尤其是安装页改了但插件版本看起来相同的情况。
+4. 将 `payload/VERSION.json` 与 `payload/SHA256SUMS.txt` 同步到仓库根目录。ZIP 内的清单记录输入提交和插件摘要，ZIP 自身的摘要与大小由压缩后生成的外部文件记录。压缩时间戳可能变化，验证、发布及回退都使用同一份已验过的 ZIP。
 
-| 步 | 动作 | 命令 / 位置 | 通过判据 |
-| --- | --- | --- | --- |
-| 0 | 冻结源码 | 干净检出；`build_release.py` 会 `assert` `__init__.py` 与 `package.json` 版本一致 | 无未提交改动；版本号两处相等 |
-| 1 | 出插件 tgz | aimem：`python dsh-plugin/build_release.py --out-dir dist`；meeting：`node scripts/stage-meeting-bundle.mjs` + `npm pack`；data-expert / playwright：见 BUILD.md | 每个 tgz 有确定字节数；aimem 的 tgz 内 `src/aimem` 无 `tests/`、无 `.pyc` |
-| 2 | 更新 payload | 复制 tgz 到 `plugins/`（删旧版）；改 `setup.ps1` 引用；改 `VERSION.json` | `plugins/` 下每个插件恰好一个 tgz，版本与源码一致 |
-| 3 | 预检 | `build-package.ps1` 的 `$required` 自动跑 | 缺任何一项直接 throw，不生成 zip |
-| 4 | 打 ZIP | `pwsh -File scripts/build-package.ps1 -PayloadDir <payload> -Version 1.0.x` | zip 出现在 payload 同级目录，名字含版本号 |
-| 5 | 生成并核对哈希 | 脚本自动写 `SHA256SUMS.txt` | `Get-FileHash` 与 `SHA256SUMS.txt` 一致 |
-| 5.5 | 构建后自检 | `pwsh scripts/verify-package.ps1 -ZipPath <zip> -ExpectedVersion 1.0.x` | 输出 `RESULT PASS`；有 FAIL 时进程退出码 1 |
-| 6 | 隔离安装冒烟 | 解压 zip 到新目录 → `setup.cmd -NoPause -NoShortcut` | 4 个插件全部装上、版本正确、`status` 可用；装完删 `home/`、`setup.log` |
-| 7 | 文档与发布 | `RELEASE-1.0.x.md`、README 下载名、TEST-REPORT、PLUGIN-ISSUES、PLAYBOOK、tag、Release | 五处数字一致；`/releases/latest` 指向新版本 |
+## 3. 验收并留下证据
 
-## 4. 失败模式 → 检测手段
+| 范围 | 执行和判据 |
+| --- | --- |
+| 规范与 ZIP | `openspec validate --all --strict --no-interactive`，构建后校验脚本输出 `RESULT PASS`，再运行 L4 交叉验证仓库清单、ZIP 和摘要文件 |
+| 源码和工具 | 运行本次有变更的插件的上游测试。AIMem 运行 F0/L1，使用检出到锁定提交的干净测试仓库。运行 gate 的反例测试，检查坏包、错版本等能导致失败 |
+| 升级与重装 | 在 Mac 可用 `scripts/e2e/mac-upgrade.py` 验证真实 Mac CLI 下的隔离升级、重装和会话配置保留。使用可信的上一版解压目录 |
+| Windows 实机 | 在隔离账号按 [验收清单](E2E.md) 跑干净离线安装、重装、原版用户历史续接、Outlook、实际 BGE、录音、浏览器和隐私路径。AIMem 的 Windows L2/L3 检查包内 MCP 与 BGE。默认安装入口另测下载、校验和安装 |
 
-这些都是实际踩过的，按「症状 → 怎么在发布前发现」写：
-
-| 症状 | 根因 | 发布前检测 |
-| --- | --- | --- |
-| 面板还是旧 UI、MCP 还是旧逻辑 | 同号不同码：tgz 版本没升，但代码变了 | 比对 tgz 内 `package.json`/`__init__.py` 的版本与源码；比对 payload 内文件 SHA-256 与源码 |
-| 安装时装了旧插件 | payload 里新旧 tgz 共存 | `Get-ChildItem plugins/*.tgz` 每个插件只允许一个 |
-| `Missing payload file: plugins\...0.1.25.tgz` | `$required` 没跟着版本改 | 步骤 3 会直接拦住（这是它存在的意义） |
-| zip 解压后多一层目录 | `tar -a -cf` 在 payload 的**父目录**执行，条目带 payload 目录名 | 解压后检查顶层目录名与 `setup.cmd` 位置 |
-| 文档字节数/哈希对不上 | 手抄或复制了上一次的值 | 五处交叉核对（VERSION.json / SHA256SUMS / README / TEST-REPORT / RELEASE） |
-| 打包时 EPERM / 文件被占用 | 运行中的 MCP 或 DSH 进程锁住 `vendor` | 打包前停掉插件子进程；或整目录复制到临时位置再打 |
-| PowerShell 5.1 发 JSON 变乱码 | 5.1 把字符串体按 ISO-8859-1 发送 | 用 `[Text.Encoding]::UTF8.GetBytes($json)` + `charset=utf-8` |
-| `.ps1` 无法执行 | 执行策略限制 | `[scriptblock]::Create((Get-Content -Raw xxx.ps1))` 调用 |
-| 路径过长解压失败 | Windows MAX_PATH | 用 `tar -xf` 解压，别用资源管理器 |
-
-## 5. 可复现性：能保证什么、不能保证什么
-
-- **能保证**：给定同一 payload 树，`build-package.ps1` 产出的 zip 内容集合一致（条目名、文件字节）。插件 tgz 由 `build_release.py` 确定性生成（固定排序、固定 mtime），可重复出同一字节。
-- **不能保证**：zip 本身的字节完全一致——`tar -a` 会写入文件时间戳，payload 里文件的 mtime 每次复制都可能变。所以**发布后不要指望重建出同一个 SHA256**，必须保留产物本身。
-- **因此**：每次发布都要把「环境 + 实测数字」写进 `VERSION.json` 与 `RELEASE-x.y.z.md`：DSH 版本、Node/Python 版本、zip 字节数、条目（文件）数、SHA256。1.0.6 的例子：546,996,201 B / 8,913 文件 / `714EDE6C…`。
-- **VERSION.json 的自指问题**：zip 里的 `VERSION.json` 不能写自己的 SHA256（写完重打哈希就变）。现行做法是 payload 内写 `releaseSha256: "see SHA256SUMS.txt"`，只保证 `packageVersion` / `plugins` / `releaseAsset`（以及存在时的 `releaseSize`）与实物一致；仓库根的 `VERSION.json` 才记实测哈希。`verify-package.ps1` 对 64 位十六进制才做比对，看到占位符就只提示。
-
-## 6. 现状缺口（下次可以补的）
-
-| 编号 | 缺口 | 影响 | 最小改法 |
-| --- | --- | --- | --- |
-| G1 | 版本号要手改 6 处（`__init__.py`、`package.json`、`build-package.ps1` 默认值、`$required` 里的 tgz 名、payload `VERSION.json`、`setup.ps1`） | 漏一处就同号不同码 | 一个 `bump-version.ps1`：改完再做一致性断言 |
-| G2 | ~~没有构建后校验脚本~~ | — | **已补**：`scripts/verify-package.ps1`（见下） |
-| G3 | 文档里的数字手工同步 | 五处不一致 | 部分缓解：`verify-package.ps1` 直接打印 `entries=` / `zipBytes=` / `sha256=`，抄这三行即可 |
-| G4 | Release 用 curl 手工传 | 易漏资产、易 400 | 脚本化 + 幂等（先查再传） |
-| G5 | 1.0.3–1.0.5 从未上传 Release | 历史版本无法从 GitHub 下载 | 补传，或在 README 标注「仅 1.0.0–1.0.2、1.0.6+ 有 Release」 |
-| G6 | 包内没有自测入口 | 用户侧无法自证 | 至少保留 `status` 冒烟说明；理想是随包含最小健康检查 |
-
-## 7. 发布前一页检查单
-
-1. [ ] 源码干净，两处版本号相等（`__init__.py` / `package.json`）
-2. [ ] 每个插件 tgz 字节数已记录，aimem 内无 `tests/`、无 `.pyc`
-3. [ ] payload `plugins/` 每个插件恰好一个 tgz，且是**新**版本
-4. [ ] `setup.ps1` 引用与 payload 实物一致
-5. [ ] payload `VERSION.json` 的 `version` 与 `aimem` 字段都更新
-6. [ ] `build-package.ps1` 的 `$Version` 默认值与 `$required` 已改
-7. [ ] 预检通过（无 `Missing payload file`）
-8. [ ] zip 已生成，名字含版本号
-9. [ ] `SHA256SUMS.txt` 与实测哈希一致，`verify-package.ps1` 输出 `RESULT PASS`
-10. [ ] 隔离安装冒烟通过（4 插件、版本正确、`status` 正常）
-11. [ ] 五处数字一致（`VERSION.json` / `SHA256SUMS.txt` / README / TEST-REPORT / RELEASE）
-12. [ ] tag 与 Release 已发，`/releases/latest` 指向新版本
-
-## 8. 构建后自检脚本
-
-```powershell
-pwsh -File scripts/verify-package.ps1 -ZipPath 'C:\dshpkg\DSH-Portable-1.0.6-win-x64.zip' -ExpectedVersion '1.0.6'
+```sh
+pwsh -NoProfile -File scripts/e2e/test-gates.ps1
+pwsh -NoProfile -File scripts/e2e/run-gates.ps1 -Only L4 -Strict -Receipt payload/zip-check.json
 ```
 
-检查项（全部 PASS 才算过）：单一根目录、`setup.ps1` / `VERSION.json` / `app.asar` 存在、`plugins/` 恰好 4 个 tgz 且四家齐全、`packageVersion` 与期望一致、`plugins["@local/aimem-memory"]` 与 aimem tgz 文件名声一致、`releaseAsset` 与 zip 文件名一致、`setup.ps1` 引用全部 4 个 tgz、`SHA256SUMS.txt` 与实测哈希一致。附带输出 `entries` / `zipBytes` / `sha256` 三个实测值，可直接抄进文档。
+在配置好源码测试依赖的 Mac 上，F0/L1 通过 `-Python` 和 `-Node` 指定本机解释器。Windows 包内解释器路径是 runner 的默认值。完整命令及 Windows 实机分层见 [E2E 手册](E2E-PLAYBOOK.md)。Windows 上运行 [实机清单](E2E.md) 时，优先用显式标签测试候选安装器（`-Version v<版本>`），用隔离账号和新目录。正式发布后再用默认参数核对 Latest 的在线路径。
 
-> 注 1：脚本内部用 `exit 1` 表示失败，单独运行没问题；被其他脚本调用时注意它会结束当前 pwsh 进程。
->
-> 注 2：若环境执行策略拦截 `.ps1`，改用 `$sb = [scriptblock]::Create((Get-Content -Raw scripts/verify-package.ps1)); & $sb -ZipPath <zip> -ExpectedVersion 1.0.x`。`build-package.ps1` 同理。
+回执中的 MANUAL、SKIP 和未执行项都应写明。记录发布 ZIP 的大小、文件数、SHA-256，注明具体测试环境及所用输入。Mac CLI 结果和模拟 COM、设备等验证单独记录。Windows 实机证据缺失且计划发布正式版时，明确说明缺口并取得发布确认。结构检查、来源或摘要不符时先修复再重跑。
 
-## 9. 关联文档
+## 4. 上传、核对和分发
 
-- [BUILD.md](BUILD.md)：逐插件的构建细节（allowlist、依赖、BGE 资产、asar 补丁）。
-- [PLAYBOOK.md](PLAYBOOK.md)：决策记录、历史踩坑、测试矩阵、各版本经验。
-- [TEST-REPORT.md](TEST-REPORT.md)：每次发布的实测结果与未覆盖项。
-- [E2E-PLAYBOOK.md](E2E-PLAYBOOK.md)：验证分层、可执行 gate 契约（`scripts/e2e/`）、GUI 与悬浮窗做法、环境坑，以及候选包验收步骤。
-- [aimem-0.1.26-review/REVIEW-BRIEF.md](aimem-0.1.26-review/REVIEW-BRIEF.md)§11：以 aimem 为例的完整落地路径（0.1.27 → 1.0.7）。
+1. 打包前更新包内也会复制的 README 和 Windows 验收清单中的版本与链接。最终复核 GitHub README 下载入口、仓库 `VERSION.json` / `SHA256SUMS.txt`、ZIP 资产名和发布说明一致。候选版保留默认正式版下载入口；发布说明列出候选测试地址和未测项。
+2. 提交并推送要打标签的打包提交，核对该提交与实物一致。准备发布说明，包含改动、安装及旧对话续接、Windows 验证状态、下载与摘要。确认标签尚未发出，再以该提交创建草稿。
+3. 在草稿核对两件资产均为 `uploaded`，名称、字节数和 SHA-256 分别与本地实物一致。若 API 未给摘要，重新下载草稿资产并实测比对。独立扩展已在整包内，完整套件只上传一个 Windows ZIP 和对应的校验文件。
+4. 按确认的发布方式选择一条。候选版用 `--draft=false --prerelease --latest=false`。明确批准成为默认版时用 `--draft=false --prerelease=false --latest`。发布后确认标签解析到打包提交，README 的直链和校验文件可下载，`releases/latest` 返回预期正式版本。若有异常，记录影响并按授权处理分发指向。
+
+以下命令在仓库根目录使用，先设置本次实际标签、已推送的完整 SHA、发布说明文件路径。
+
+```sh
+repo=stevejoeyms/dsh_package
+# release_tag、release_commit、release_notes 由本次发布确认
+: "${release_tag:?填写标签}" "${release_commit:?填写提交}" "${release_notes:?填写发布说明路径}"
+zip="payload/DSH-Portable-${release_tag#v}-win-x64.zip"
+gh release create "$release_tag" "$zip" payload/SHA256SUMS.txt \
+  -R "$repo" --draft --target "$release_commit" --title "DSH Portable ${release_tag#v}" \
+  --notes-file "$release_notes"
+release_id=$(gh release view "$release_tag" -R "$repo" --json databaseId --jq .databaseId)
+gh api "repos/$repo/releases/$release_id" --jq '{draft,prerelease,assets:[.assets[]|{name,size,state,digest}]}'
+shasum -a 256 "$zip" payload/SHA256SUMS.txt
+# 发布后执行
+gh api "repos/$repo/releases/latest" --jq '{tag_name,draft,prerelease}'
+```
+
+最后把发布地址、已核对的资产和测试缺口写回本次 OpenSpec 验证记录。给交付方提供 ZIP 和校验文件的直达链接。
+
+## 5. 快速排查
+
+| 症状 | 优先检查 |
+| --- | --- |
+| 代码已合并，安装后界面还是旧的 | 对比远端提交、`sources.json`、tgz 内的版本和客户端文件、实际安装路径。检查同号不同码、浏览器扩展版本、错误的开发链接或仍在运行的桌面实例。参考 [源码一致性案例](PLUGIN-SOURCE-PARITY.md) |
+| 一份包里有多个版本 | 从空的暂存区全量重建，核对清单与五个归档。避免复用上次安装或解压后的目录 |
+| 升级后找不到旧对话 | 检查官方应用身份、同一 Windows 账号、`DSH_HOME` 和默认 `%USERPROFILE%\.dsh`。1.0.x 独立测试包内的 `home` 需要保留原目录查看 |
+| 模型文件在包里，但本机功能失败 | 分开验证文件完整性和真实加载。在 Windows 验证 Python 架构、DLL 路径及加载，确认 BGE 请求与 SenseVoice 离线转写成功 |
+| 镜像或本机依赖看似可用，构建仍报摘要错 | 检查文件名、版本、来源及实际摘要。依赖升级要显式更新锁定输入和对应兼容性证据 |
+| 官方桌面版本升级后插件面板消失 | 核对包里的 `client.js`、客户端导出和中英文本，再验证真实桌面宿主。安装页描述应说明使用场景 |
+| ZIP 解压失败或路径太长 | 用 `tar.exe -xf` 解压到可写的短路径，另测中文与空格路径 |
+| README 能下载，在线安装器却拿旧版 | 检查 README 的固定链接与 API 的 Latest 分别指向什么版本，确认该正式版上传了 ZIP 与 SHA256SUMS.txt |
+
+旧版构建过程与取舍见 [1.0 构建记录](BUILD-1.0.md) 和 [历史经验](PLAYBOOK.md)。

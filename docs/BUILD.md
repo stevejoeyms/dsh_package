@@ -1,10 +1,10 @@
 # 构建 Windows x64 发布包
 
-在仓库根目录执行。当前组合使用 macOS、Python 3.13、Node/npm、7-Zip、PowerShell 7、BSD tar 和 GitHub CLI。Windows 上需要支持 ZIP 的 tar.exe。安装目标仅需 Windows x64。旧版过程见 [1.0 构建记录](BUILD-1.0.md) 和 [历史踩坑](PLAYBOOK.md)。
+在仓库根目录执行。发布流程、验收判据和回退经验见 [打包与发布交接](PACKAGING-METHOD.md)。当前组合使用 macOS、Python 3.13、Node/npm、7-Zip、PowerShell 7、BSD tar 和 GitHub CLI。Windows 上需要支持 ZIP 的 tar.exe。安装目标仅需 Windows x64。旧版过程见 [1.0 构建记录](BUILD-1.0.md) 和 [历史踩坑](PLAYBOOK.md)。
 
 ## 输入
 
-`sources.json` 保存打包版本、官方安装器 SHA-512、依赖基线 SHA-256 和五个源码提交。升级时先核对远端 main 与 [Windows 发布源](https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml)，再更新锁定值与 ASAR 适配。下列命令在 macOS 终端准备空的 .tmp。
+`sources.json` 保存打包版本、官方安装器 SHA-512、依赖基线 SHA-256 和五个源码提交。升级时先核对远端 main 与 [Windows 发布源](https://download.deepseek.com/dsh-desk/feeds/win-x64/stable.yml)，再更新锁定值，并验证桌面端与插件的兼容性。下列输入是当前锁定版本的示例，在 macOS 终端准备空的 `.tmp`。升级时按 `sources.json` 调整下载目标。
 
 ```sh
 mkdir -p .tmp
