@@ -1,15 +1,17 @@
 {
-  "packageVersion": "1.2.0-rc.1",
+  "packageVersion": "1.2.0-rc.2",
   "dshVersion": "0.3.0-rc.1",
   "desktopSha512": "uHDwdrAlSFAOWN6ZL7r7wxlxheD09/08gfqX7Z2buo376X1mw9QrJvO29unMXWhmPHyQMAQ8CWmSRbxbox4E2g==",
   "baseSha256": "714ede6c39303fd8774b51dd82202ea0d218f053aa42b14d6b3167717e4a8da1",
   "sources": {
     "ds_aimem": "2af9990f98ae75fce6bdb7910c0276f2f53137b1",
     "ds_analysis": "f43e060d984ec2bf715e2df96b4e2983fefb12c4",
-    "ds_playwright": "f4e275a18020e6bff32b180c4ecf571736f344ae",
+    "ds_playwright": "b1f5e08d03b499535158055968b90afdea8d4723",
     "ds_plugin": "f875e3888ad5a44d490478a2c87db1c3b87887e9",
     "ds_privacy": "be71958f34a21298a1d8f6ed9eaeb0a93c7d5cb4",
-    "dsh_email": "992598c7744d40359694fc92a45064cbc5c68cf0"
+    "dsh_email": "233529382562310e092b9dde54a044afa47331f7",
+    "dsh-jira": "3105021f7f9958b58ebb66adc1edc3649d8c6dba",
+    "dsh-ppt": "97ac5d2bc147b83dec7b782d123e0456aac2a801"
   },
   "playwrightExtension": {
     "version": "0.5.0",

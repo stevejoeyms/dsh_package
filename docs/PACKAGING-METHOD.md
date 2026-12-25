@@ -19,13 +19,13 @@
 | 输入 | 以什么为准 |
 | --- | --- |
 | 桌面端 | 官方 Windows x64 发布源，安装器的 SHA-512 与解出的 runtime 版本、架构匹配 |
-| 五个插件 | `ds_plugin`（会议）、`ds_aimem`、`ds_analysis`、`ds_playwright`、`ds_privacy` 的远端 `main` 提交。明确指定其他来源时记录理由 |
+| 八个插件 | `ds_plugin`（会议）、`ds_aimem`、`ds_analysis`、`ds_playwright`、`ds_privacy`、`dsh_email`、`dsh-jira`、`dsh-ppt` 的远端 `main` 提交。明确指定其他来源时记录理由 |
 | Chrome / Edge 扩展 | `ds_playwright` 的独立扩展 Release ZIP，锁版本与 SHA-256，和 DSH 连接插件分别核对 |
 | 离线依赖 | 已锁定的 1.0.6 基线所提供的 Windows 依赖与部分技能，SenseVoice 独立模型资产，以及 AIMem 源码中的 BGE 权重。升级依赖时重新核对匹配关系与许可证 |
 
 1. 在 [构建说明](BUILD.md) 的各仓库路径执行 `git -C .tmp/<repo> fetch origin main`，用 `git -C .tmp/<repo> rev-parse FETCH_HEAD` 核对完整 SHA，把同一批输入记入 [sources.json](../sources.json)。已有缓存时先核对远端地址。软件的版本号从锁定源码和打出的 tgz 读取。
 2. 把上一轮产物移到单独目录，保留原 ZIP 和测试证据。在干净暂存区运行 [组装与压缩命令](BUILD.md#组装和验收)。组装脚本通过 `git archive` 取锁定提交。安装目录里的临时补丁应先回到上游，随后重建。
-3. 核对 ZIP 仅有一个 `DSH-Portable/` 根目录。包含五个 tgz，每个插件一个版本，还有独立浏览器扩展、当前清单要求的技能和离线模型。排查缓存、旧版本 tgz、旧 ZIP、安装器和个人数据。查摘要也查包内关键文件与上游来源，尤其是安装页改了但插件版本看起来相同的情况。
+3. 核对 ZIP 仅有一个 `DSH-Portable/` 根目录。包含八个 tgz，每个插件一个版本，还有独立浏览器扩展、当前清单要求的技能和离线模型。排查缓存、旧版本 tgz、旧 ZIP、安装器和个人数据。查摘要也查包内关键文件与上游来源，尤其是安装页改了但插件版本看起来相同的情况。
 4. 将 `payload/VERSION.json` 与 `payload/SHA256SUMS.txt` 同步到仓库根目录。ZIP 内的清单记录输入提交和插件摘要，ZIP 自身的摘要与大小由压缩后生成的外部文件记录。压缩时间戳可能变化，验证、发布及回退都使用同一份已验过的 ZIP。
 
 ## 3. 验收并留下证据
@@ -77,7 +77,7 @@ gh api "repos/$repo/releases/latest" --jq '{tag_name,draft,prerelease}'
 | 症状 | 优先检查 |
 | --- | --- |
 | 代码已合并，安装后界面还是旧的 | 对比远端提交、`sources.json`、tgz 内的版本和客户端文件、实际安装路径。检查同号不同码、浏览器扩展版本、错误的开发链接或仍在运行的桌面实例。参考 [源码一致性案例](PLUGIN-SOURCE-PARITY.md) |
-| 一份包里有多个版本 | 从空的暂存区全量重建，核对清单与五个归档。避免复用上次安装或解压后的目录 |
+| 一份包里有多个版本 | 从空的暂存区全量重建，核对清单与八个归档。避免复用上次安装或解压后的目录 |
 | 升级后找不到旧对话 | 检查官方应用身份、同一 Windows 账号、`DSH_HOME` 和默认 `%USERPROFILE%\.dsh`。1.0.x 独立测试包内的 `home` 需要保留原目录查看 |
 | 模型文件在包里，但本机功能失败 | 分开验证文件完整性和真实加载。在 Windows 验证 Python 架构、DLL 路径及加载，确认 BGE 请求与 SenseVoice 离线转写成功 |
 | 镜像或本机依赖看似可用，构建仍报摘要错 | 检查文件名、版本、来源及实际摘要。依赖升级要显式更新锁定输入和对应兼容性证据 |

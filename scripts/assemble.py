@@ -59,6 +59,7 @@ def stage_runtime(base, work, payload):
     if (browser / "references").exists():
         shutil.copytree(browser / "references", skill / "references")
     shutil.copytree(work / "ds_analysis/.dsh/skills", payload / "skills", dirs_exist_ok=True)
+    shutil.copytree(work / "dsh-ppt/plugins/ppt-expert/skills/ppt-expert", payload / "skills/ppt-expert")
     run("node", "scripts/stage-asr.mjs", work / "ds_plugin/package", INPUT / "asr", payload / "template")
 
 
@@ -85,6 +86,26 @@ def aimem_assets(base, assets):
     (assets / "requirements-win-amd64-py312.lock").write_text("\n".join(versions) + "\n")
 
 
+def stage_ppt(work):
+    """The dsh-ppt plugin folder lacks the engine that the repo keeps at its root; copy it in."""
+    repo = work / "dsh-ppt"
+    plugin = repo / "plugins/ppt-expert"
+    names = ["ppt_expert_engine", "presets", "templates", "themes", "third_party", "scripts",
+             "pyproject.toml", "requirements.txt"]
+    # The offline launchers ship as separate release assets, not inside the bundle.
+    offline = shutil.ignore_patterns("install_win_offline.ps1", "use_offline.ps1", "use_ppt_expert.cmd")
+    for name in names:
+        if (repo / name).is_dir():
+            shutil.copytree(repo / name, plugin / name, ignore=offline)
+        else:
+            shutil.copy(repo / name, plugin / name)
+    manifest = plugin / "package.json"
+    meta = json.loads(manifest.read_bytes())
+    meta["files"] += names
+    manifest.write_bytes((json.dumps(meta, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return "dsh-ppt/plugins/ppt-expert"
+
+
 def plugins(work, payload):
     out = payload / "plugins"
     out.mkdir()
@@ -94,6 +115,8 @@ def plugins(work, payload):
         "ds_privacy",
         "ds_playwright/playwrightme-connection/plugin",
         "dsh_email/package",
+        "dsh-jira",
+        stage_ppt(work),
     ]:
         run(*npm_cmd, "pack", "--offline", "--ignore-scripts", "--cache", work / "npm-cache", "--pack-destination", out,
             cwd=work / source)
@@ -126,7 +149,8 @@ def plugins(work, payload):
             versions[meta["name"]] = meta["version"]
             artifacts[path.name] = digest(path).hex()
     expected = {"dsh-meeting-workspace", "@local/data-expert", "@local/aimem-memory",
-                "@local/playwrightme-connection", "@local/ds-privacy", "dsh-email-copilot"}
+                "@local/playwrightme-connection", "@local/ds-privacy", "dsh-email-copilot",
+                "dsh-jira-assistant", "@local/ppt-expert"}
     if set(versions) != expected or len(artifacts) != len(expected):
         raise ValueError("Missing or duplicate plugin")
     return versions, artifacts

@@ -24,7 +24,7 @@ foreach ($item in $required) {
 }
 $entries = @($manifest.artifacts.PSObject.Properties)
 $packages = @(Get-ChildItem -LiteralPath (Join-Path $PayloadDir 'plugins') -Filter '*.tgz')
-if ($entries.Count -ne 6 -or $packages.Count -ne 6) { throw 'Expected six plugin archives' }
+if ($entries.Count -ne 8 -or $packages.Count -ne 8) { throw 'Expected eight plugin archives' }
 foreach ($entry in $entries) {
   $file = Join-Path $PayloadDir ('plugins/' + $entry.Name)
   if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $entry.Value) { throw "Invalid $file" }

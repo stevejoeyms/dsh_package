@@ -46,7 +46,7 @@
     {
       "id": "L4-release-zip",
       "layer": "L4",
-      "why": "Pinned ZIP, six plugin hashes, Web fallback scripts, ASR, desktop profile and checksums",
+      "why": "Pinned ZIP, eight plugin hashes, Web fallback scripts, ASR, desktop profile and checksums",
       "optIn": true
     },
     {

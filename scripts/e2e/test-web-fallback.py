@@ -134,7 +134,7 @@ def test_silent_exit_fallback(source: Path, work: Path, pwsh: str, node: str) ->
     assert desktop_marker.read_text(encoding="utf-8") == "desktop-untouched"
     assert not (user_home / ".dsh/profiles/desktop").exists()
 
-    # Web home must contain all 6 plugins, runtime link, ASR, skills, playwrightme.json, and fallback marker
+    # Web home must contain all 8 plugins, runtime link, ASR, skills, playwrightme.json, and fallback marker
     web_home = pkg / "web-home"
     assert (web_home / ".web-fallback-active").is_file()
     assert (pkg / "app/resources/app-unpacked/.asar-sha256").is_file()
@@ -146,11 +146,11 @@ def test_silent_exit_fallback(source: Path, work: Path, pwsh: str, node: str) ->
     manifest = json.loads((source / "VERSION.json").read_bytes())
     profile = web_home / "profiles/web"
     cfg = json.loads((profile / "package.json").read_bytes())
-    assert len(cfg["dependencies"]) == len(manifest["plugins"]) == 6
+    assert len(cfg["dependencies"]) == len(manifest["plugins"]) == 8
     for name, version in manifest["plugins"].items():
         pkg_json = profile / "node_modules" / name / "package.json"
         assert json.loads(pkg_json.read_bytes())["version"] == version
-    print("PASS EDR silent-exit auto-fallback (6 plugins installed in isolated web-home)", flush=True)
+    print("PASS EDR silent-exit auto-fallback (8 plugins installed in isolated web-home)", flush=True)
 
     # Re-run explicit -Web to confirm idempotency and no stale repair noise
     run2 = subprocess.run(

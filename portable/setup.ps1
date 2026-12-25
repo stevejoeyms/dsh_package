@@ -57,7 +57,7 @@ if (-not $Web) {
 Set-Content -LiteralPath $Log -Value ('DSH Portable setup ' + (Get-Date -Format o)) -Encoding UTF8
 $manifest = Get-Content -LiteralPath (Join-Path $Root 'VERSION.json') -Raw | ConvertFrom-Json
 $plugins = @($manifest.artifacts.PSObject.Properties)
-if ($plugins.Count -ne 6) { Stop-Setup 'Incomplete plugin manifest (expected 6 plugins).' }
+if ($plugins.Count -ne 8) { Stop-Setup 'Incomplete plugin manifest (expected 8 plugins).' }
 foreach ($entry in $plugins) {
   $path = Join-Path $Root ('plugins\' + $entry.Name)
   if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $entry.Value) {

@@ -15,9 +15,15 @@ This repository and its release asset redistribute the following components.
 | `dsh-meeting-workspace` 0.4.0 | https://github.com/stevejoeyms/ds_plugin | Source provided by its author |
 | `@local/data-expert` 0.1.11 | https://github.com/stevejoeyms/ds_analysis | Source provided by its author |
 | `@local/aimem-memory` 0.1.34 | https://github.com/stevejoeyms/ds_aimem | MIT; bundles a local BGE embedding runtime |
-| `@local/playwrightme-connection` 0.1.12 | https://github.com/stevejoeyms/ds_playwright | Upstream declares UNLICENSED |
+| `@local/playwrightme-connection` 0.1.13 | https://github.com/stevejoeyms/ds_playwright | Upstream declares UNLICENSED |
 | `@local/ds-privacy` 0.1.3 | https://github.com/stevejoeyms/ds_privacy | Source provided by its author |
-| `dsh-email-copilot` 0.2.4 | https://github.com/stevejoeyms/dsh_email | Source provided by its author; bundles React, Lucide React, and Tailwind CSS notices in `THIRD-PARTY.txt` |
+| `dsh-email-copilot` 0.2.5 | https://github.com/stevejoeyms/dsh_email | Source provided by its author; bundles React, Lucide React, and Tailwind CSS notices in `THIRD-PARTY.txt` |
+| `dsh-jira-assistant` 0.1.0-preview.21 | https://github.com/stevejoeyms/dsh-jira | No license detected in the source repository |
+| `@local/ppt-expert` 0.1.0 | https://github.com/stevejoeyms/dsh-ppt | No license detected in the source repository; vendors ppt-master (below) |
+
+## Vendored in `@local/ppt-expert`
+
+- `third_party/ppt-master`: MIT License, Copyright (c) 2025-2026 Hugo He (`third_party/ppt-master/LICENSE` inside the package). Its template library includes third-party brand presets and logos; the MIT license does not grant trademark rights.
 
 ## Vendored runtimes
 

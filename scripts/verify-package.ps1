@@ -43,8 +43,8 @@ try {
   $fail += Check 'app.asar' ($names -contains ($root + '/app/resources/app.asar')) 'app/resources/app.asar'
 
   $tgz = @($names | Where-Object { $_ -like ($root + '/plugins/*.tgz') })
-  $fail += Check 'plugin-count' ($tgz.Count -eq 6) ('tgz=' + $tgz.Count)
-  foreach ($family in @('meeting', 'data-expert', 'aimem', 'playwright', 'privacy', 'email-copilot')) {
+  $fail += Check 'plugin-count' ($tgz.Count -eq 8) ('tgz=' + $tgz.Count)
+  foreach ($family in @('meeting', 'data-expert', 'aimem', 'playwright', 'privacy', 'email-copilot', 'jira', 'ppt-expert')) {
     $hit = @($tgz | Where-Object { $_ -like ('*' + $family + '*') })
     $fail += Check ('plugin-' + $family) ($hit.Count -eq 1) (($hit | ForEach-Object { Split-Path -Leaf $_ }) -join ',')
   }
@@ -83,7 +83,7 @@ try {
   $setupText = Read-Entry $zip ($root + '/setup.ps1')
   $fail += Check 'setup-manifest' ($setupText.Contains('$manifest.artifacts')) 'manifest-driven'
   $artifacts = @($versionJson.artifacts.PSObject.Properties)
-  $fail += Check 'artifact-count' ($artifacts.Count -eq 6) ('declared=' + $artifacts.Count)
+  $fail += Check 'artifact-count' ($artifacts.Count -eq 8) ('declared=' + $artifacts.Count)
   foreach ($entry in $artifacts) {
     $member = $zip.GetEntry($root + '/plugins/' + $entry.Name)
     if ($null -eq $member) { throw ('Missing ' + $entry.Name) }
@@ -114,7 +114,7 @@ try {
     }
     foreach ($field in 'sources','plugins','artifacts') {
       $keys = @($versionJson.$field.PSObject.Properties.Name)
-      $same = $keys.Count -eq 6 -and @($external.$field.PSObject.Properties.Name).Count -eq 6
+      $same = $keys.Count -eq 8 -and @($external.$field.PSObject.Properties.Name).Count -eq 8
       foreach ($key in $keys) {
         if (!$external.$field.$key -or $external.$field.$key -cne $versionJson.$field.$key) { $same = $false }
       }
