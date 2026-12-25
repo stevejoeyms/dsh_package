@@ -19,7 +19,7 @@
 9. Privacy 通过 @Privacy 导出 CSV 和 XLSX，验证原件未改。设置测试上游、专用凭据后重启，选择 Privacy 模型，检查用户输入与工具结果。关闭网关时请求应失败。订单接口只测模拟服务和取消路径。
 10. 纯 `node.exe` Web 回退验证：在受管桌面受限或隔离目录执行 `setup-web.cmd -NoPause -NoShortcut`，确认按需生成 `app\resources\app-unpacked\.asar-sha256`、`web-home\profiles\web` 下八个插件、`web-home\dsh-runtimes\dsh-primary-runtime` 与 `web-home\meeting-workspace-v2\web\local-asr`，且未改动 `%USERPROFILE%\.dsh` 与 `app.asar`。运行 `start-dsh-web.cmd` 后浏览器打开 `http://127.0.0.1:18801`，确认八个插件均加载正常（AIMem `/api/aimem/admin` 非 404、Privacy Guard 无 Problem、会议助手不提示重复下载模型、邮件助手与数据分析可用）。
 11. Jira 助手（`dsh-jira-assistant` 0.1.0-preview.21）：侧栏出现「Jira 助手」，账号页与规则页可打开；仅用测试实例和测试账号验证账号校验、预览和审批，拒绝审批时不写入。
-12. PPT 专家（`@local/ppt-expert` 0.1.0，无侧栏页面）：插件页显示「PPT 专家」。未装离线包时 `preflight` 返回 `HOST_EXEC_FAILED` 且 DSH 不报错退出；按 README 装离线包并重启后，`preflight` 通过，能对 `corp-default` 模板渲染预览。
+12. PPT 专家（`@local/ppt-expert` 0.1.0，无侧栏页面）：插件页显示「PPT 专家」。未装离线包时 `preflight` 返回 `HOST_EXEC_FAILED` 且 DSH 不报错退出；按 README 装离线包并重启后，对一个含幻灯片的 `.pptx` 执行 `render-preview --required` 返回 `RENDERED`。`preflight` 在渲染器不在 `PATH` 或路径过长时仍会失败（见 README 已知限制）。
 13. 保存日志前清理 Token、路径中的个人信息和客户数据。记录每个未测项。Windows 实机结果与自动化结果分开记录。
 
 ```powershell
