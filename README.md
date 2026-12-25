@@ -57,14 +57,16 @@ Privacy 已配置随包 Python。使用模型前脱敏时，在启动进程的�
 **不装这两个文件，PPT 流程不完整**：随包 Python 缺少 `defusedxml` 和 `PyYAML`，整包也不带 LibreOffice / Poppler 渲染器，插件能加载，但引擎命令会返回 `HOST_EXEC_FAILED`。
 
 1. 把两个文件放进同一个长期保留的目录（路径尽量短），退出 DSH。
-2. 在该目录打开 PowerShell，用随包 Python 运行脚本，把 `<整包目录>` 换成解压出的 `DSH-Portable` 路径：
+2. 在该目录打开「命令提示符」(cmd)，用随包 Python 运行脚本，把 `<整包目录>` 换成解压出的 `DSH-Portable` 路径。不要从 PowerShell 7 里运行，脚本内的 Windows PowerShell 会加载错模块，Poppler 解压失败：
 
    ```powershell
-   .\use_ppt_expert.cmd -PythonExe "<整包目录>\app\resources\runtime\primary-runtime\dependencies\python\python.exe"
+   use_ppt_expert.cmd -TargetDir C:\ppt -PythonExe "<整包目录>\app\resources\runtime\primary-runtime\dependencies\python\python.exe"
    ```
 
-3. 脚本把依赖装进离线包目录内的 `.deps`，解出渲染器，并写入用户级环境变量 `PPT_EXPERT_ENGINE_ROOT`、`PPT_EXPERT_PYTHON`、`PPT_EXPERT_SOFFICE`、`PPT_EXPERT_PDFTOPPM`，同时把 `.deps` 追加到用户级 `PYTHONPATH`（会影响本账号下的其他 Python 程序，不用时请删除）。加 `-SessionOnly` 则不写入，重启 DSH 后不生效。
+3. 脚本把离线包解到 `C:\ppt`，依赖装进其中的 `.deps`，解出渲染器，并写入用户级环境变量 `PPT_EXPERT_ENGINE_ROOT`、`PPT_EXPERT_PYTHON`、`PPT_EXPERT_SOFFICE`、`PPT_EXPERT_PDFTOPPM`，同时把 `.deps` 追加到用户级 `PYTHONPATH`（会影响本账号下的其他 Python 程序，不用时请删除）。加 `-SessionOnly` 则不写入，重启 DSH 后不生效。
 4. 注销重新登录或从新开的终端启动 DSH，让环境变量生效。
+
+已知限制（来自 PPT 插件本身）：未开启 Windows 长路径时，`preflight` 要求数据目录和工作区路径很短（约 40 个字符以内），所以上面用 `C:\ppt`；`preflight` 只在 `PATH` 里查找渲染器，可能报 `RENDERER_UNAVAILABLE`，而 `render-preview` 仍能通过环境变量找到它们。
 
 <details><summary>目录和数据位置</summary>
 
@@ -91,7 +93,7 @@ DSH-Portable/
 <details><summary>维护者与 Windows 回归测试</summary>
 
 
-压缩包约 750 MiB，其中约 159 MiB 是离线语音转写模型、程序和词表。测试脚本随源码提供。把 ZIP 与 SHA256SUMS.txt 放到仓库的 `payload/`，在仓库根目录运行以下命令，可在解压前核验版本、摘要、八个插件和离线资产。
+压缩包约 734 MiB，其中约 159 MiB 是离线语音转写模型、程序和词表。测试脚本随源码提供。把 ZIP 与 SHA256SUMS.txt 放到仓库的 `payload/`，在仓库根目录运行以下命令，可在解压前核验版本、摘要、八个插件和离线资产。
 
 ```powershell
 pwsh -NoProfile -File scripts/e2e/run-gates.ps1 -Only L4 -Strict -Receipt payload/zip-check.json
