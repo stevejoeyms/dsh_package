@@ -183,7 +183,14 @@ def build(work):
         script.write_text(script.read_text(), newline="\r\n")
     stage_extension(payload)
     app = payload / "app"
-    run(os.environ.get("SEVEN_ZIP", "7z"), "x", DESKTOP, f"-o{app}", "-y")
+    seven_zip = os.environ.get("SEVEN_ZIP", "7z")
+    run(seven_zip, "x", DESKTOP, f"-o{app}", "-y")
+    nested = app / "$PLUGINSDIR/app-64.7z"
+    if nested.is_file():
+        # Current 7-Zip on Windows stops at the NSIS layer; the application is the archive inside.
+        inner = nested.rename(work / "app-64.7z")
+        shutil.rmtree(app)
+        run(seven_zip, "x", inner, f"-o{app}", "-y")
     (app / "resources/app-update.yml").unlink(missing_ok=True)
     runtime = json.loads((app / "resources/runtime/primary-runtime/runtime.json").read_bytes())
     if (runtime["desktopVersion"], runtime["platform"], runtime["arch"]) != (LOCK["dshVersion"], "win32", "x64"):
